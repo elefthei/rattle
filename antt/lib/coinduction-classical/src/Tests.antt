@@ -1,0 +1,21 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Two uses of the library, as a check that its statements can be met.
+from coinduction_classical.Lattice use Ω_lattice, const, id
+from coinduction_classical.Rel use Equivalence, Equivalence_chain, rel_lattice
+from coinduction_classical.Tower use C_gfp, gfp, le_gfp
+from std.Bool use Bool
+
+-- every proposition lies below the greatest fixed point of the identity: it is true
+gfp_of_id : (Ω_lattice.le Ω_lattice.top (gfp Ω_lattice (id Ω_lattice))).0
+gfp_of_id = le_gfp Ω_lattice (id Ω_lattice) Ω_lattice.top λ t. t
+
+-- the full relation is an equivalence, and so is every relation of its tower
+top_equivalence :
+    (Equivalence (gfp (rel_lattice Bool) (const (rel_lattice Bool) (rel_lattice Bool).top))).0
+top_equivalence =
+    Equivalence_chain (const (rel_lattice Bool) (rel_lattice Bool).top)
+      (λ R c e. ((λ a. tt, λ a b _. tt), λ a b c' _ _. tt))
+      (gfp (rel_lattice Bool) (const (rel_lattice Bool) (rel_lattice Bool).top))
+      (C_gfp (rel_lattice Bool) (const (rel_lattice Bool) (rel_lattice Bool).top))

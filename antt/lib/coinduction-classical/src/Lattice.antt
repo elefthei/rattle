@@ -1,0 +1,235 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Complete lattices, after Damien Pous's coinduction library for Coq (theories/lattice.v). A proposition is an `Ω`, and a subset of `X` is
+-- `X → Ω`; what lives one level up is brought down by `Prim.Axiom.resize`, so this library rests on `lem`. Coq's indexed `sup'` and `inf'`
+-- are not ported: only the forms over a subset.
+from Prim.Axiom use resize
+from std.HProp use HProp
+from std.Logic use inl, inr, ∥∥₁_elim, ∥∥₁_prop, ◌⊎◌
+from std.Path use refl, subst, ◌≡◌
+
+abbrev pub Ω : Type 1
+Ω = HProp {0}
+
+-- a proposition at any level as one at level 0
+abbrev pub small {ℓ} : (A : Type ℓ) → IsProp A → Ω
+small A h = ((resize {ℓ, 0} A h).0, (resize {ℓ, 0} A h).1)
+
+pub small-in {ℓ} : {A : Type ℓ} {h : IsProp A} → A → (small A h).0
+small-in {A = A} {h = h} a = (resize {ℓ, 0} A h).2 a
+
+pub small-out {ℓ} : {A : Type ℓ} {h : IsProp A} → (small A h).0 → A
+small-out {A = A} {h = h} q = (resize {ℓ, 0} A h).3 q
+
+abbrev pub Π-prop {α β} :
+    {A : Type α} {B : A → Type β} → ((a : A) → IsProp (B a)) → IsProp ((a : A) → B a)
+Π-prop h f g i a = h a (f a) (g a) i
+
+abbrev pub ×-prop {α β} : {A : Type α} {B : Type β} → IsProp A → IsProp B → IsProp (A × B)
+×-prop hA hB a b i = (hA a.0 b.0 i, hB a.1 b.1 i)
+
+pub record CompleteLattice {ℓ} (X : Type ℓ) : Type (ℓ ⊔ 1) where
+  pub le : X → X → Ω
+  pub le_refl : (x : X) → (le x x).0
+  pub le_trans : (x y z : X) → (le x y).0 → (le y z).0 → (le x z).0
+  pub sup : (X → Ω) → X
+  pub inf : (X → Ω) → X
+  pub cup : X → X → X
+  pub cap : X → X → X
+  pub bot : X
+  pub top : X
+  pub sup_spec : (P : X → Ω) (z : X)
+      → ((le (sup P) z).0 → (y : X) → (P y).0 → (le y z).0)
+        × (((y : X) → (P y).0 → (le y z).0) → (le (sup P) z).0)
+  pub inf_spec : (P : X → Ω) (z : X)
+      → ((le z (inf P)).0 → (y : X) → (P y).0 → (le z y).0)
+        × (((y : X) → (P y).0 → (le z y).0) → (le z (inf P)).0)
+  pub cup_spec : (x y z : X)
+      → ((le (cup x y) z).0 → (le x z).0 × (le y z).0)
+        × ((le x z).0 × (le y z).0 → (le (cup x y) z).0)
+  pub cap_spec : (x y z : X)
+      → ((le z (cap x y)).0 → (le z x).0 × (le z y).0)
+        × ((le z x).0 × (le z y).0 → (le z (cap x y)).0)
+  pub le_bot : (x : X) → (le bot x).0
+  pub le_top : (x : X) → (le x top).0
+
+-- a monotone function
+pub record Mon {ℓ} {X : Type ℓ} (L : CompleteLattice X) : Type ℓ where
+  pub body : X → X
+  pub mono : (x y : X) → (L.le x y).0 → (L.le (body x) (body y)).0
+
+mod _ {ℓ} {X : Type ℓ} (L : CompleteLattice X) where
+  infix 4 ◌⊑◌
+  abbrev ◌⊑◌ : X → X → Type 0
+  ◌⊑◌ x y = (L.le x y).0
+
+  abbrev pub weq : X → X → Type 0
+  weq x y = (x ⊑ y) × (y ⊑ x)
+
+  abbrev pub tr : {x y z : X} → x ⊑ y → y ⊑ z → x ⊑ z
+  tr {x = x} {y = y} {z = z} p q = L.le_trans x y z p q
+
+  pub antisym : (x y : X) → x ⊑ y → y ⊑ x → weq x y
+  antisym x y p q = (p, q)
+
+  pub from_above : (x y : X) → ((z : X) → (x ⊑ z → y ⊑ z) × (y ⊑ z → x ⊑ z)) → weq x y
+  from_above x y h = ((h y).1 (L.le_refl y), (h x).0 (L.le_refl x))
+
+  pub from_below : (x y : X) → ((z : X) → (z ⊑ x → z ⊑ y) × (z ⊑ y → z ⊑ x)) → weq x y
+  from_below x y h = ((h x).0 (L.le_refl x), (h y).1 (L.le_refl y))
+
+  pub le_infx : (P : X → Ω) (x : X) → (P x).0 → L.inf P ⊑ x
+  le_infx P x p = (L.inf_spec P (L.inf P)).0 (L.le_refl (L.inf P)) x p
+
+  pub le_xsup : (P : X → Ω) (x : X) → (P x).0 → x ⊑ L.sup P
+  le_xsup P x p = (L.sup_spec P (L.sup P)).0 (L.le_refl (L.sup P)) x p
+
+  pub cup_least : {x y z : X} → x ⊑ z → y ⊑ z → L.cup x y ⊑ z
+  cup_least {x = x} {y = y} {z = z} p q = (L.cup_spec x y z).1 (p, q)
+
+  pub cap_greatest : {x y z : X} → z ⊑ x → z ⊑ y → z ⊑ L.cap x y
+  cap_greatest {x = x} {y = y} {z = z} p q = (L.cap_spec x y z).1 (p, q)
+
+  pub cup_l : (x y : X) → x ⊑ L.cup x y
+  cup_l x y = ((L.cup_spec x y (L.cup x y)).0 (L.le_refl (L.cup x y))).0
+
+  pub cup_r : (x y : X) → y ⊑ L.cup x y
+  cup_r x y = ((L.cup_spec x y (L.cup x y)).0 (L.le_refl (L.cup x y))).1
+
+  pub cap_l : (x y : X) → L.cap x y ⊑ x
+  cap_l x y = ((L.cap_spec x y (L.cap x y)).0 (L.le_refl (L.cap x y))).0
+
+  pub cap_r : (x y : X) → L.cap x y ⊑ y
+  cap_r x y = ((L.cap_spec x y (L.cap x y)).0 (L.le_refl (L.cap x y))).1
+
+  pub cupA : (x y z : X) → weq (L.cup x (L.cup y z)) (L.cup (L.cup x y) z)
+  cupA x y z =
+      (cup_least (tr (cup_l x y) (cup_l (L.cup x y) z))
+          (cup_least (tr (cup_r x y) (cup_l (L.cup x y) z)) (cup_r (L.cup x y) z)),
+        cup_least (cup_least (cup_l x (L.cup y z)) (tr (cup_l y z) (cup_r x (L.cup y z))))
+          (tr (cup_r y z) (cup_r x (L.cup y z))))
+
+  pub cupC : (x y : X) → weq (L.cup x y) (L.cup y x)
+  cupC x y = (cup_least (cup_r y x) (cup_l y x), cup_least (cup_r x y) (cup_l x y))
+
+  pub cupI : (x : X) → weq (L.cup x x) x
+  cupI x = (cup_least (L.le_refl x) (L.le_refl x), cup_l x x)
+
+  pub capA : (x y z : X) → weq (L.cap x (L.cap y z)) (L.cap (L.cap x y) z)
+  capA x y z =
+      (cap_greatest (cap_greatest (cap_l x (L.cap y z)) (tr (cap_r x (L.cap y z)) (cap_l y z)))
+          (tr (cap_r x (L.cap y z)) (cap_r y z)),
+        cap_greatest (tr (cap_l (L.cap x y) z) (cap_l x y))
+          (cap_greatest (tr (cap_l (L.cap x y) z) (cap_r x y)) (cap_r (L.cap x y) z)))
+
+  pub capC : (x y : X) → weq (L.cap x y) (L.cap y x)
+  capC x y = (cap_greatest (cap_r x y) (cap_l x y), cap_greatest (cap_r y x) (cap_l y x))
+
+  pub capI : (x : X) → weq (L.cap x x) x
+  capI x = (cap_l x x, cap_greatest (L.le_refl x) (L.le_refl x))
+
+  pub cap_mono : {x y x' y' : X} → x ⊑ x' → y ⊑ y' → L.cap x y ⊑ L.cap x' y'
+  cap_mono {x = x} {y = y} p q = cap_greatest (tr (cap_l x y) p) (tr (cap_r x y) q)
+
+  pub mon_cap : (f : Mon L) (x y : X) → f.body (L.cap x y) ⊑ L.cap (f.body x) (f.body y)
+  mon_cap f x y = cap_greatest (f.mono (L.cap x y) x (cap_l x y)) (f.mono (L.cap x y) y (cap_r x y))
+
+  abbrev pub comp : Mon L → Mon L → Mon L
+  comp f g = record {
+    body = λ x. f.body (g.body x);
+    mono = λ x y p. f.mono (g.body x) (g.body y) (g.mono x y p);
+  }
+
+  abbrev pub id : Mon L
+  id = record { body = λ x. x; mono = λ x y p. p }
+
+  abbrev pub const : X → Mon L
+  const c = record { body = λ _. c; mono = λ x y p. L.le_refl c }
+
+-- the order turned around
+abbrev pub Dual {ℓ} : {X : Type ℓ} → CompleteLattice X → CompleteLattice X
+Dual L = record {
+  le = λ x y. L.le y x;
+  le_refl = L.le_refl;
+  le_trans = λ x y z p q. L.le_trans z y x q p;
+  sup = L.inf;
+  inf = L.sup;
+  cup = L.cap;
+  cap = L.cup;
+  bot = L.top;
+  top = L.bot;
+  sup_spec = λ P z. L.inf_spec P z;
+  inf_spec = λ P z. L.sup_spec P z;
+  cup_spec = λ x y z. L.cap_spec x y z;
+  cap_spec = λ x y z. L.cup_spec x y z;
+  le_bot = L.le_top;
+  le_top = L.le_bot;
+}
+
+abbrev pub Ω_lattice : CompleteLattice Ω
+Ω_lattice = record {
+  le = λ p q. (p.0 → q.0, Π-prop λ _. q.1);
+  le_refl = λ p x. x;
+  le_trans = λ p q r f g x. g (f x);
+  sup = λ P. small ∥ ((p : Ω) × (P p).0 × p.0) ∥₁ ∥∥₁_prop;
+  inf = λ P. small ((p : Ω) → (P p).0 → p.0) (Π-prop λ p. Π-prop λ _. p.1);
+  cup = λ p q. (∥ p.0 ⊎ q.0 ∥₁, ∥∥₁_prop);
+  cap = λ p q. (p.0 × q.0, ×-prop p.1 q.1);
+  bot = (⊥, λ a b. absurd a);
+  top = (Unit {0}, λ a b i. tt);
+  sup_spec = λ P z. (λ h y py w. h (small-in ∣ (y, py, w) ∣₁),
+      λ k s. ∥∥₁_elim (small-out s) z.1 λ t. k t.0 t.1 t.2);
+  inf_spec = λ P z. (λ h y py w. small-out (h w) y py, λ k w. small-in λ y py. k y py w);
+  cup_spec = λ p q z. (λ h. (λ a. h ∣ inl a ∣₁, λ b. h ∣ inr b ∣₁),
+      λ k t. ∥∥₁_elim t z.1 (elim [ inl a ↦ k.0 a | inr b ↦ k.1 b ]));
+  cap_spec = λ p q z. (λ h. (λ w. (h w).0, λ w. (h w).1), λ k w. (k.0 w, k.1 w));
+  le_bot = λ p e. absurd e;
+  le_top = λ p _. tt;
+}
+
+-- the values at `a` of the functions in `P`
+abbrev pub image {ℓ} : {A : Type 0} {Xs : A → Type ℓ} → (((a : A) → Xs a) → Ω) → (a : A) → Xs a → Ω
+image {A = A} {Xs = Xs} P a x = small ∥ ((f : (a' : A) → Xs a') × (P f).0 × (f a ≡ x)) ∥₁ ∥∥₁_prop
+
+-- dependent functions into lattices, ordered pointwise
+abbrev pub fun_lattice {ℓ} : (A : Type 0) (Xs : A → Type ℓ)
+    → ((a : A) → CompleteLattice (Xs a))
+    → CompleteLattice ((a : A) → Xs a)
+fun_lattice A Xs Ls = record {
+  le = λ f g. ((a : A) → ((Ls a).le (f a) (g a)).0, Π-prop λ a. ((Ls a).le (f a) (g a)).1);
+  le_refl = λ f a. (Ls a).le_refl (f a);
+  le_trans = λ f g h p q a. (Ls a).le_trans (f a) (g a) (h a) (p a) (q a);
+  sup = λ P a. (Ls a).sup (image P a);
+  inf = λ P a. (Ls a).inf (image P a);
+  cup = λ f g a. (Ls a).cup (f a) (g a);
+  cap = λ f g a. (Ls a).cap (f a) (g a);
+  bot = λ a. (Ls a).bot;
+  top = λ a. (Ls a).top;
+  sup_spec = λ P z.
+      (λ h f pf a.
+          (Ls a).le_trans (f a) ((Ls a).sup (image P a)) (z a)
+            (((Ls a).sup_spec (image P a) ((Ls a).sup (image P a))).0
+              ((Ls a).le_refl ((Ls a).sup (image P a))) (f a) (small-in ∣ (f, pf, refl) ∣₁))
+            (h a),
+        λ k a. ((Ls a).sup_spec (image P a) (z a)).1 λ y iy.
+          ∥∥₁_elim (small-out iy) ((Ls a).le y (z a)).1
+            λ t. subst (λ x. ((Ls a).le x (z a)).0) t.2 (k t.0 t.1 a));
+  inf_spec = λ P z.
+      (λ h f pf a. (Ls a).le_trans (z a) ((Ls a).inf (image P a)) (f a) (h a) (
+          ((Ls a).inf_spec (image P a) ((Ls a).inf (image P a))).0
+            ((Ls a).le_refl ((Ls a).inf (image P a))) (f a) (small-in ∣ (f, pf, refl) ∣₁)),
+        λ k a. ((Ls a).inf_spec (image P a) (z a)).1 λ y iy.
+          ∥∥₁_elim (small-out iy) ((Ls a).le (z a) y).1
+            λ t. subst (λ x. ((Ls a).le (z a) x).0) t.2 (k t.0 t.1 a));
+  cup_spec = λ f g h.
+      (λ p. (λ a. (((Ls a).cup_spec (f a) (g a) (h a)).0 (p a)).0,
+          λ a. (((Ls a).cup_spec (f a) (g a) (h a)).0 (p a)).1),
+        λ q a. ((Ls a).cup_spec (f a) (g a) (h a)).1 (q.0 a, q.1 a));
+  cap_spec = λ f g h.
+      (λ p. (λ a. (((Ls a).cap_spec (f a) (g a) (h a)).0 (p a)).0,
+          λ a. (((Ls a).cap_spec (f a) (g a) (h a)).0 (p a)).1),
+        λ q a. ((Ls a).cap_spec (f a) (g a) (h a)).1 (q.0 a, q.1 a));
+  le_bot = λ f a. (Ls a).le_bot (f a);
+  le_top = λ f a. (Ls a).le_top (f a);
+}

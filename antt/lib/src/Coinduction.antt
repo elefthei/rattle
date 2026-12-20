@@ -1,0 +1,152 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- std.Coinduction: coinduction over an indexed container, with no axiom. Predicates are `I → Type κ` and the order is a type of maps,
+-- never asked to be a proposition. `ν` is the M-type of std.M.Indexed.
+--   coind                 a post-fixed point lies below ν
+--   G r                   ν x. F (x ∪ r), parametrized coinduction as in paco (Hur, Neis, Dreyer, Vafeiadis, POPL 2013)
+--   G-acc, G-mult         accumulation and the multiplication of G
+--   by_coinduction        coinduction where the step may go on from what is already shown
+--   Closure, upto         coinduction up to a compatible closure
+-- The final chain and the companion of Pous's library need an infimum over a family as large as the lattice: they are in coinduction_classical.
+from std.Logic use Empty, inl, inr, ◌⊎◌
+
+mod _ {ι ℓ ℓ'} {I : Type ι} (S : I → Type ℓ) (P : (i : I) → S i → Type ℓ')
+    (next : (i : I) (s : S i) → P i s → I) where
+  use std.M.Indexed S P next as Mi
+
+  infix 4 ◌⊆◌
+  infixr 5 ◌∪◌
+  abbrev pub ◌⊆◌ {κ κ'} : (I → Type κ) → (I → Type κ') → Type (ι ⊔ κ ⊔ κ')
+  ◌⊆◌ X Y = (i : I) → X i → Y i
+
+  abbrev pub ◌∪◌ {κ κ'} : (I → Type κ) → (I → Type κ') → I → Type (κ ⊔ κ')
+  ◌∪◌ X Y i = X i ⊎ Y i
+
+  abbrev pub ∅ : I → Type 0
+  ∅ i = Empty {0}
+
+  abbrev pub ν : I → Type (ℓ ⊔ ℓ')
+  ν = Mi.M
+
+  pub ν-unfold : ν ⊆ Mi.F ν
+  ν-unfold = Mi.out
+
+  pub ν-fold : Mi.F ν ⊆ ν
+  ν-fold = Mi.hold
+
+  pub coind {κ} : {X : I → Type κ} → X ⊆ Mi.F X → X ⊆ ν
+  coind c = Mi.corec c
+
+  -- each side of a union to a larger one
+  abbrev ∪-map {κ₁ κ₂ κ₃ κ₄} :
+      {X : I → Type κ₁} {X' : I → Type κ₂} {r : I → Type κ₃} {r' : I → Type κ₄}
+      → X ⊆ X'
+      → r ⊆ r'
+      → X ∪ r ⊆ X' ∪ r'
+  ∪-map f g j (inl x) = inl (f j x)
+  ∪-map f g j (inr y) = inr (g j y)
+
+  -- G r: a tree whose leaves may stop in r. A child is either a subtree (`inl tt`) or a proof of r (`inr`); only a subtree is a position.
+  abbrev IsGo {κ} : {A : Type κ} → Unit {0} ⊎ A → Type 0
+  IsGo (inl _) = Unit {0}
+  IsGo (inr _) = Empty {0}
+
+  abbrev Sr {κ} : (I → Type κ) → I → Type (ℓ ⊔ ℓ' ⊔ κ)
+  Sr r i = (s : S i) × ((p : P i s) → Unit {0} ⊎ r (next i s p))
+
+  abbrev Pr {κ} : (r : I → Type κ) (i : I) → Sr r i → Type ℓ'
+  Pr r i t = (p : P i t.0) × IsGo (t.1 p)
+
+  abbrev nextr {κ} : (r : I → Type κ) (i : I) (t : Sr r i) → Pr r i t → I
+  nextr r i t q = next i t.0 q.0
+
+  abbrev pub G {κ} : (I → Type κ) → I → Type (ℓ ⊔ ℓ' ⊔ κ)
+  G r = std.M.Indexed.M (Sr r) (Pr r) (nextr r)
+
+  abbrev tag {κ κ'} : {A : Type κ'} {B : Type κ} → A ⊎ B → Unit {0} ⊎ B
+  tag (inl _) = inl tt
+  tag (inr x) = inr x
+
+  abbrev kid {κ κ'} : {A : Type κ'} {B : Type κ} (z : A ⊎ B) → IsGo (tag z) → A
+  kid (inl g) _ = g
+  kid (inr x) e = elim e [ ]
+
+  abbrev pick {κ κ'} : {A : Type κ'} {B : Type κ} (z : Unit {0} ⊎ B) → (IsGo z → A) → A ⊎ B
+  pick (inl _) k = inl (k tt)
+  pick (inr x) k = inr x
+
+  pub G-unfold {κ} : (r : I → Type κ) → G r ⊆ Mi.F (G r ∪ r)
+  G-unfold r i m =
+      let t = std.M.Indexed.out (Sr r) (Pr r) (nextr r) i m in
+      (t.0.0, λ p. pick (t.0.1 p) λ g. t.1 (p, g))
+
+  pub G-fold {κ} : (r : I → Type κ) → Mi.F (G r ∪ r) ⊆ G r
+  G-fold r i t =
+      std.M.Indexed.hold (Sr r) (Pr r) (nextr r) i ((t.0, λ p. tag (t.1 p)), λ q. kid (t.1 q.0) q.1)
+
+  pub G-coind {κ κ'} : (r : I → Type κ) {X : I → Type κ'} → X ⊆ Mi.F (X ∪ r) → X ⊆ G r
+  G-coind r h =
+      std.M.Indexed.corec (Sr r) (Pr r) (nextr r)
+        λ i x. let t = h i x in ((t.0, λ p. tag (t.1 p)), λ q. kid (t.1 q.0) q.1)
+
+  pub G-mon {κ κ'} : {r : I → Type κ} {r' : I → Type κ'} → r ⊆ r' → G r ⊆ G r'
+  G-mon {r = r} {r' = r'} h = G-coind r' {X = G r} λ i g.
+      Mi.fmap (∪-map {X = G r} {X' = G r} {r = r} {r' = r'} (λ j g'. g') h) i (G-unfold r i g)
+
+  pub G-init : ν ⊆ G ∅
+  G-init = G-coind ∅ {X = ν} λ i m. Mi.fmap {Y = ν ∪ ∅} (λ j m'. inl m') i (Mi.out i m)
+
+  abbrev drop∅ {κ} : {X : I → Type κ} → X ∪ ∅ ⊆ X
+  drop∅ j (inl x) = x
+  drop∅ j (inr e) = elim e [ ]
+
+  pub G-final : G ∅ ⊆ ν
+  G-final = Mi.corec {C = G ∅} λ i g. Mi.fmap {Y = G ∅} (drop∅ {X = G ∅}) i (G-unfold ∅ i g)
+
+  -- a child of G (r ∪ X) that stops in X goes on from there by h
+  abbrev regroup {κ κ'} : {r : I → Type κ} {X : I → Type κ'} {Y : I → Type (ℓ ⊔ ℓ' ⊔ κ ⊔ κ')}
+      → X ⊆ Y
+      → Y ∪ (r ∪ X) ⊆ Y ∪ r
+  regroup h j (inl y) = inl y
+  regroup h j (inr (inl x)) = inr x
+  regroup h j (inr (inr x)) = inl (h j x)
+
+  pub G-acc {κ κ'} : (r : I → Type κ) {X : I → Type κ'} → X ⊆ G (r ∪ X) → X ⊆ G r
+  G-acc r {X = X} h i x =
+      G-coind r {X = G (r ∪ X)}
+        (λ j y. Mi.fmap (regroup {r = r} {X = X} h) j (G-unfold (r ∪ X) j y)) i (h i x)
+
+  pub G-mult {κ} : (r : I → Type κ) → G (G r ∪ r) ⊆ G r
+  G-mult r i y =
+      G-coind r {X = G (r ∪ G r)}
+        (λ j y'.
+          Mi.fmap (regroup {r = r} {X = G r} (G-mon {r = r} {r' = r ∪ G r} λ k x. inl x)) j
+            (G-unfold (r ∪ G r) j y'))
+        i (G-mon {r = G r ∪ r} {r' = r ∪ G r} swap i y)
+    where
+      swap : G r ∪ r ⊆ r ∪ G r
+      swap k (inl g) = inr g
+      swap k (inr x) = inl x
+
+  pub by_coinduction {κ} : {X : I → Type κ} → X ⊆ Mi.F (G X ∪ X) → X ⊆ ν
+  by_coinduction {X = X} h i x = G-final i (
+      G-acc ∅ {X = X} (λ j y. G-mon {r = X} {r' = ∅ ∪ X} (λ k z. inr z) j (G-fold X j (h j y))) i x)
+
+  -- a closure that commutes with one step
+  pub record Closure {κ} (f : (I → Type (ℓ ⊔ ℓ' ⊔ κ)) → I → Type (ℓ ⊔ ℓ' ⊔ κ))
+      : Type (ι ⊔ ((ℓ ⊔ ℓ' ⊔ κ) + 1)) where
+    pub mono : {X Y : I → Type (ℓ ⊔ ℓ' ⊔ κ)} → X ⊆ Y → f X ⊆ f Y
+    pub grows : {X : I → Type (ℓ ⊔ ℓ' ⊔ κ)} → X ⊆ f X
+    pub twice : {X : I → Type (ℓ ⊔ ℓ' ⊔ κ)} → f (f X) ⊆ f X
+    pub compatible : {X : I → Type (ℓ ⊔ ℓ' ⊔ κ)} → f (Mi.F X) ⊆ Mi.F (f X)
+
+  pub upto {κ} : {f : (I → Type (ℓ ⊔ ℓ' ⊔ κ)) → I → Type (ℓ ⊔ ℓ' ⊔ κ)}
+      → Closure {κ} f
+      → {X : I → Type (ℓ ⊔ ℓ' ⊔ κ)} → X ⊆ Mi.F (f X)
+      → X ⊆ ν
+  upto {f = f} c {X = X} h i x =
+      coind {X = f X}
+        (λ j y.
+          Mi.fmap {X = f (f X)} (λ k z. c.twice k z) j (c.compatible {X = f X} j (c.mono h j y)))
+        i (c.grows i x)

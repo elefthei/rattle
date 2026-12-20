@@ -5,6 +5,8 @@ pub mod Algebra
 pub mod Binary
 pub mod Bool
 pub mod Circle
+pub mod Codata
+pub mod Coinduction
 pub mod Equiv
 pub mod Fin
 pub mod Former

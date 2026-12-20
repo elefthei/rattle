@@ -1,0 +1,169 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The lattice of relations, and what holds of every relation in a tower, after Damien Pous's coinduction library for Coq (theories/rel.v).
+-- The n-ary `respectful_iter` and `Proper_chain n` are not ported: `Proper1_chain` and `Proper2_chain` are.
+from coinduction_classical.Lattice use
+    CompleteLattice, Mon, Ω, Ω_lattice, Π-prop, fun_lattice, le_infx, weq
+from coinduction_classical.Tower use
+    C, Involution, Symmetrical, inf_closed, inf_closed_cap, invol_chain, symmetrical_chain, tower
+from std.Logic use ∥∥₁_elim, ∥∥₁_map, ∥∥₁_prop
+from std.Path use refl, subst, sym, ◌≡◌
+
+abbrev pub rel_lattice : (A : Type 0) → CompleteLattice (A → A → Ω)
+rel_lattice A = fun_lattice A (λ _. A → Ω) λ _. fun_lattice A (λ _. Ω) λ _. Ω_lattice
+
+mod _ {A : Type 0} where
+  abbrev Rl : CompleteLattice (A → A → Ω)
+  Rl = rel_lattice A
+
+  abbrev pub converse : Mon Rl
+  converse = record { body = λ R x y. R y x; mono = λ R S h x y. h y x }
+
+  abbrev pub square : Mon Rl
+  square = record {
+    body = λ R x z. (∥ ((y : A) × (R x y).0 × (R y z).0) ∥₁, ∥∥₁_prop);
+    mono = λ R S h x z t. ∥∥₁_map t λ u. (u.0, h x u.0 u.1, h u.0 z u.2);
+  }
+
+  pub Involution_converse : Involution Rl converse
+  Involution_converse R = (λ x y r. r, λ x y r. r)
+
+  abbrev pub Reflexive : (A → A → Ω) → Ω
+  Reflexive R = ((a : A) → (R a a).0, Π-prop λ a. (R a a).1)
+
+  abbrev pub Symmetric : (A → A → Ω) → Ω
+  Symmetric R = ((a b : A) → (R a b).0 → (R b a).0, Π-prop λ a. Π-prop λ b. Π-prop λ _. (R b a).1)
+
+  abbrev pub Transitive : (A → A → Ω) → Ω
+  Transitive R = ((a b c : A) → (R a b).0 → (R b c).0 → (R a c).0,
+      Π-prop λ a. Π-prop λ b. Π-prop λ c. Π-prop λ _. Π-prop λ _. (R a c).1)
+
+  abbrev pub PreOrder : (A → A → Ω) → Ω
+  PreOrder R = Ω_lattice.cap (Reflexive R) (Transitive R)
+
+  abbrev pub Equivalence : (A → A → Ω) → Ω
+  Equivalence R = Ω_lattice.cap (Ω_lattice.cap (Reflexive R) (Symmetric R)) (Transitive R)
+
+  abbrev pub Proper1 : (A → A → Ω) → (A → A) → Ω
+  Proper1 R f = ((x y : A) → (R x y).0 → (R (f x) (f y)).0,
+      Π-prop λ x. Π-prop λ y. Π-prop λ _. (R (f x) (f y)).1)
+
+  abbrev pub Proper2 : (A → A → Ω) → (A → A → A) → Ω
+  Proper2 R f = ((x y x' y' : A) → (R x y).0 → (R x' y').0 → (R (f x x') (f y y')).0,
+      Π-prop
+        λ x. Π-prop λ y. Π-prop λ x'. Π-prop λ y'. Π-prop λ _. Π-prop λ _. (R (f x x') (f y y')).1)
+
+  -- a pair is in the infimum if it is in every relation of the set
+  pub rel-inf-in :
+      (T : (A → A → Ω) → Ω) (a b : A) → ((R : A → A → Ω) → (T R).0 → (R a b).0) → (Rl.inf T a b).0
+  rel-inf-in T a b h =
+      (Rl.inf_spec T point).1
+        (λ R t x y q.
+          ∥∥₁_elim q (R x y).1
+            λ e. subst (λ u. (R u y).0) (sym e.0) (subst (λ v. (R a v).0) (sym e.1) (h R t)))
+        a b ∣ (refl, refl) ∣₁
+    where
+      point : A → A → Ω
+      point x y = (∥ ((x ≡ a) × (y ≡ b)) ∥₁, ∥∥₁_prop)
+
+  pub rel-inf-out :
+      (T : (A → A → Ω) → Ω) (R : A → A → Ω) → (T R).0 → (a b : A) → (Rl.inf T a b).0 → (R a b).0
+  rel-inf-out T R t = le_infx Rl T R t
+
+  pub inf_closed_reflexive : inf_closed Rl Reflexive
+  inf_closed_reflexive T h a = rel-inf-in T a a λ R t. h R t a
+
+  pub inf_closed_symmetric : inf_closed Rl Symmetric
+  inf_closed_symmetric T h a b r = rel-inf-in T b a λ R t. h R t a b (rel-inf-out T R t a b r)
+
+  pub inf_closed_transitive : inf_closed Rl Transitive
+  inf_closed_transitive T h a b c r s =
+      rel-inf-in T a c λ R t. h R t a b c (rel-inf-out T R t a b r) (rel-inf-out T R t b c s)
+
+  pub inf_closed_preorder : inf_closed Rl PreOrder
+  inf_closed_preorder =
+      inf_closed_cap Rl Reflexive Transitive inf_closed_reflexive inf_closed_transitive
+
+  pub inf_closed_equivalence : inf_closed Rl Equivalence
+  inf_closed_equivalence =
+      inf_closed_cap Rl (λ R. Ω_lattice.cap (Reflexive R) (Symmetric R)) Transitive
+        (inf_closed_cap Rl Reflexive Symmetric inf_closed_reflexive inf_closed_symmetric)
+        inf_closed_transitive
+
+  pub inf_closed_proper1 : (f : A → A) → inf_closed Rl λ R. Proper1 R f
+  inf_closed_proper1 f T h x y r =
+      rel-inf-in T (f x) (f y) λ R t. h R t x y (rel-inf-out T R t x y r)
+
+  pub inf_closed_proper2 : (f : A → A → A) → inf_closed Rl λ R. Proper2 R f
+  inf_closed_proper2 f T h x y x' y' r r' =
+      rel-inf-in T (f x x') (f y y')
+        λ R t. h R t x y x' y' (rel-inf-out T R t x y r) (rel-inf-out T R t x' y' r')
+
+  mod _ (b : Mon Rl) where
+    -- what each step of b keeps holds of every relation in the tower
+    abbrev pub Keeps : ((A → A → Ω) → Ω) → Type 1
+    Keeps P = (R : A → A → Ω) → (C Rl b R).0 → (P R).0 → (P (b.body R)).0
+
+    abbrev pub InTower : ((A → A → Ω) → Ω) → Type 1
+    InTower P = (R : A → A → Ω) → (C Rl b R).0 → (P R).0
+
+    pub Reflexive_chain : Keeps Reflexive → InTower Reflexive
+    Reflexive_chain = tower Rl b Reflexive inf_closed_reflexive
+
+    pub Symmetric_chain : Keeps Symmetric → InTower Symmetric
+    Symmetric_chain = tower Rl b Symmetric inf_closed_symmetric
+
+    pub Transitive_chain : Keeps Transitive → InTower Transitive
+    Transitive_chain = tower Rl b Transitive inf_closed_transitive
+
+    pub PreOrder_chain : Keeps PreOrder → InTower PreOrder
+    PreOrder_chain = tower Rl b PreOrder inf_closed_preorder
+
+    pub Equivalence_chain : Keeps Equivalence → InTower Equivalence
+    Equivalence_chain = tower Rl b Equivalence inf_closed_equivalence
+
+    pub Proper1_chain : (f : A → A) → Keeps (λ R. Proper1 R f) → InTower λ R. Proper1 R f
+    Proper1_chain f = tower Rl b (λ R. Proper1 R f) (inf_closed_proper1 f)
+
+    pub Proper2_chain : (f : A → A → A) → Keeps (λ R. Proper2 R f) → InTower λ R. Proper2 R f
+    Proper2_chain f = tower Rl b (λ R. Proper2 R f) (inf_closed_proper2 f)
+
+    -- symmetry arguments: b is s together with its converse
+    mod _ (s : Mon Rl) (symm : Symmetrical Rl converse b s) where
+      pub Sym_converse : (R : A → A → Ω) → (C Rl b R).0 → weq Rl (converse.body R) R
+      Sym_converse R c = invol_chain Rl converse b s Involution_converse symm R c
+
+      pub Sym_biff : (R : A → A → Ω)
+          → (C Rl b R).0
+          → (x y : A)
+          → ((b.body R x y).0 → (s.body R x y).0 × (s.body R y x).0)
+            × ((s.body R x y).0 × (s.body R y x).0 → (b.body R x y).0)
+      Sym_biff R c x y =
+          let e = symmetrical_chain Rl converse b s Involution_converse symm R c in
+          (e.0 x y, e.1 x y)
+
+      pub Sym_Reflexive_chain :
+          (R : A → A → Ω) → (C Rl b R).0 → (Reflexive (s.body R)).0 → (Reflexive (b.body R)).0
+      Sym_Reflexive_chain R c h x = (Sym_biff R c x x).1 (h x, h x)
+
+      pub Sym_Transitive_chain :
+          (R : A → A → Ω) → (C Rl b R).0 → (Transitive (s.body R)).0 → (Transitive (b.body R)).0
+      Sym_Transitive_chain R c h x y z p q =
+          let p' = (Sym_biff R c x y).0 p in
+          let q' = (Sym_biff R c y z).0 q in
+          (Sym_biff R c x z).1 (h x y z p'.0 q'.0, h z y x q'.1 p'.1)
+
+      pub Reflexive_symchain :
+          ((R : A → A → Ω) → (C Rl b R).0 → (Reflexive R).0 → (Reflexive (s.body R)).0)
+          → InTower Reflexive
+      Reflexive_symchain h = Reflexive_chain λ R c r. Sym_Reflexive_chain R c (h R c r)
+
+      -- this one is granted
+      pub Symmetric_symchain : InTower Symmetric
+      Symmetric_symchain R c x y r = (Sym_converse R c).1 x y r
+
+      pub Transitive_symchain :
+          ((R : A → A → Ω) → (C Rl b R).0 → (Transitive R).0 → (Transitive (s.body R)).0)
+          → InTower Transitive
+      Transitive_symchain h = Transitive_chain λ R c r. Sym_Transitive_chain R c (h R c r)

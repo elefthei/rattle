@@ -12,7 +12,7 @@ trap 'kill $(jobs -p) 2>/dev/null || true; wait; rm -rf "$work"' EXIT
 cp -rL "$(dirname "$0")"/../../{lib,port} "$work"
 
 declare -A folders again
-for folder in "$work"/{lib,lib/native-text,lib/reals-classical,port/*}/; do
+for folder in "$work"/{lib,lib/native-text,lib/reals-classical,lib/coinduction-classical,port/*}/; do
   folder=${folder%/}
   # One thread each, since threads overwrite each other's counts.
   ANTT_CACHE_DIR=$folder/cache LLVM_PROFILE_FILE=$work/%p.profraw \

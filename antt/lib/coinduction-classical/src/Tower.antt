@@ -1,0 +1,176 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The greatest fixed point of a monotone function by its tower, after Damien Pous's coinduction library for Coq (theories/tower.v).
+-- `C b x` says that `x` is in the tower of `b`: every inf-closed set that `b` keeps holds it. Coq has it as an inductive predicate;
+-- here it is that sentence, a proposition one level up that `small` brings down, so `gfp b = inf (C b)` is an infimum in the lattice.
+--   tower                 induction along the tower
+--   coinduction           parametrized coinduction: to show `s ⊑ gfp b`, show `s ⊑ b x` for each x of the tower above s
+--   accumulate            the same with a second element that grows as the proof goes on
+--   compat_chain          a function compatible with b is below the identity on the tower; so are symmetries (invol_chain)
+from coinduction_classical.Lattice use
+    CompleteLattice, Mon, Ω, Ω_lattice, Π-prop, cap_greatest, cap_l, cap_mono, cap_r, const,
+    le_infx, mon_cap, small, small-in, small-out, tr, weq
+
+mod _ {ℓ} {X : Type ℓ} (L : CompleteLattice X) where
+  infix 4 ◌⊑◌
+  abbrev ◌⊑◌ : X → X → Type 0
+  ◌⊑◌ x y = (L.le x y).0
+
+  -- every element of T is in P
+  abbrev pub Within : (X → Ω) → (X → Ω) → Type ℓ
+  Within T P = (x : X) → (T x).0 → (P x).0
+
+  abbrev pub inf_closed : (X → Ω) → Type (ℓ ⊔ 1)
+  inf_closed P = (T : X → Ω) → Within T P → (P (L.inf T)).0
+
+  pub inf_closed_cap :
+      (P Q : X → Ω) → inf_closed P → inf_closed Q → inf_closed λ x. Ω_lattice.cap (P x) (Q x)
+  inf_closed_cap P Q hP hQ T h = (hP T λ x t. (h x t).0, hQ T λ x t. (h x t).1)
+
+  pub inf_closed_all {α} : (A : Type α) (P : A → X → Ω)
+      → ((a : A) → inf_closed (P a))
+      → inf_closed λ x. small ((a : A) → (P a x).0) (Π-prop λ a. (P a x).1)
+  inf_closed_all A P h T ht = small-in λ a. h a T λ x t. small-out (ht x t) a
+
+  pub inf_closed_impl : (P Q : X → Ω)
+      → ((x y : X) → x ⊑ y → (P x).0 → (P y).0)
+      → inf_closed Q
+      → inf_closed λ x. Ω_lattice.le (P x) (Q x)
+  inf_closed_impl P Q hP hQ T h p = hQ T λ x t. h x t (hP (L.inf T) x (le_infx L T x t) p)
+
+  pub inf_closed_le : (f : Mon L) → inf_closed λ x. L.le (f.body x) x
+  inf_closed_le f T h =
+      (L.inf_spec T (f.body (L.inf T))).1 λ y t. tr L (f.mono (L.inf T) y (le_infx L T y t)) (h y t)
+
+  mod _ (b : Mon L) where
+    abbrev Tower : X → Type (ℓ ⊔ 1)
+    Tower x = (P : X → Ω) → inf_closed P → ((y : X) → (P y).0 → (P (b.body y)).0) → (P x).0
+
+    abbrev pub C : X → Ω
+    C x = small (Tower x) λ u v i P hi hb. (P x).1 (u P hi hb) (v P hi hb) i
+
+    pub C_b : (x : X) → (C x).0 → (C (b.body x)).0
+    C_b x c = small-in λ P hi hb. hb x (small-out c P hi hb)
+
+    pub C_inf : (T : X → Ω) → Within T C → (C (L.inf T)).0
+    C_inf T h = small-in λ P hi hb. hi T λ x t. small-out (h x t) P hi hb
+
+    abbrev pub gfp : X
+    gfp = L.inf C
+
+    pub C_gfp : (C gfp).0
+    C_gfp = C_inf C λ x c. c
+
+    pub tower : (P : X → Ω)
+        → inf_closed P
+        → ((x : X) → (C x).0 → (P x).0 → (P (b.body x)).0)
+        → (x : X) → (C x).0
+        → (P x).0
+    tower P hP hb x c =
+        (small-out c (λ y. Ω_lattice.cap (C y) (P y))
+          (λ T h. (C_inf T λ y t. (h y t).0, hP T λ y t. (h y t).1))
+          λ y q. (C_b y q.0, hb y q.0 q.1)).1
+
+    pub gfp_pfp : gfp ⊑ b.body gfp
+    gfp_pfp = le_infx L C (b.body gfp) (C_b gfp C_gfp)
+
+    pub b_chain : (x : X) → (C x).0 → b.body x ⊑ x
+    b_chain = tower (λ x. L.le (b.body x) x) (inf_closed_le b) λ x c h. b.mono (b.body x) x h
+
+    pub gfp_chain : (x : X) → (C x).0 → gfp ⊑ x
+    gfp_chain x c = le_infx L C x c
+
+    pub pfp_gfp : b.body gfp ⊑ gfp
+    pfp_gfp = b_chain gfp C_gfp
+
+    pub gfp_fp : weq L (b.body gfp) gfp
+    gfp_fp = (pfp_gfp, gfp_pfp)
+
+    pub le_gfp : (x : X) → x ⊑ b.body x → x ⊑ gfp
+    le_gfp x h =
+        tower (λ y. L.le x y) (inf_closed_le (const L x)) (λ y c xy. tr L h (b.mono x y xy)) gfp
+          C_gfp
+
+    pub ptower : (Q P : X → Ω)
+        → ((x y : X) → x ⊑ y → (Q x).0 → (Q y).0)
+        → inf_closed P
+        → ((x : X) → (C x).0 → (Q x).0 → (P x).0 → (P (b.body x)).0)
+        → (x : X) → (C x).0
+        → (Q x).0
+        → (P x).0
+    ptower Q P hQ hP hb =
+        tower (λ x. Ω_lattice.le (Q x) (P x)) (inf_closed_impl Q P hQ hP)
+          λ x c h q. let qx = hQ (b.body x) x (b_chain x c) q in hb x c qx (h qx)
+
+    -- f commutes with b, up to the order
+    abbrev pub compat : Mon L → Type ℓ
+    compat f = (x : X) → f.body (b.body x) ⊑ b.body (f.body x)
+
+    pub compat_chain : (x : X) → (C x).0 → (f : Mon L) → compat f → f.body x ⊑ x
+    compat_chain x c f hf =
+        tower (λ y. L.le (f.body y) y) (inf_closed_le f)
+          (λ y cy h. tr L (hf y) (b.mono (f.body y) y h)) x c
+
+    pub gfp_bchain : (x : X) → (C x).0 → gfp ⊑ b.body x
+    gfp_bchain x c = gfp_chain (b.body x) (C_b x c)
+
+    -- parametrized coinduction
+    pub coinduction : (s : X) → ((x : X) → (C x).0 → s ⊑ x → s ⊑ b.body x) → s ⊑ gfp
+    coinduction s h = tower (λ y. L.le s y) (inf_closed_le (const L s)) h gfp C_gfp
+
+    pub accumulate : (s s' : X)
+        → ((x : X) → (C x).0 → s ⊑ x → s' ⊑ x → s' ⊑ b.body x)
+        → (x : X) → (C x).0
+        → s ⊑ x
+        → s' ⊑ x
+    accumulate s s' h =
+        ptower (L.le s) (L.le s') (λ x y xy sx. tr L sx xy) (inf_closed_le (const L s')) h
+
+  pub gfp_le : (b b' : Mon L) → ((x : X) → b.body x ⊑ b'.body x) → gfp b ⊑ gfp b'
+  gfp_le b b' h = le_gfp b' (gfp b) (tr L (gfp_pfp b) (h (gfp b)))
+
+  -- an involution, up to the order
+  abbrev pub Involution : Mon L → Type ℓ
+  Involution i = (x : X) → weq L (i.body (i.body x)) x
+
+  -- b is s together with s seen through i
+  abbrev pub Symmetrical : Mon L → Mon L → Mon L → Type ℓ
+  Symmetrical i b s = (x : X) → weq L (b.body x) (L.cap (s.body x) (i.body (s.body (i.body x))))
+
+  mod _ (i b s : Mon L) (inv : Involution i) (sym : Symmetrical i b s) where
+    pub invol_compat : compat b i
+    invol_compat x =
+        tr L (i.mono (b.body x) (L.cap (s.body x) (i.body (s.body (i.body x)))) (sym x).0) (
+          tr L (mon_cap L i (s.body x) (i.body (s.body (i.body x)))) (
+            tr L
+              (cap_greatest L
+                (tr L (cap_r L (i.body (s.body x)) (i.body (i.body (s.body (i.body x)))))
+                  (inv (s.body (i.body x))).0)
+                (tr L (cap_l L (i.body (s.body x)) (i.body (i.body (s.body (i.body x))))) (
+                  i.mono (s.body x) (s.body (i.body (i.body x)))
+                    (s.mono x (i.body (i.body x)) (inv x).1))))
+              ((sym (i.body x)).1)))
+
+    pub invol_chain : (x : X) → (C b x).0 → weq L (i.body x) x
+    invol_chain x c =
+        let ix = compat_chain b x c i invol_compat in (ix, tr L (inv x).1 (i.mono (i.body x) x ix))
+
+    pub symmetrical_chain :
+        (x : X) → (C b x).0 → weq L (b.body x) (L.cap (s.body x) (i.body (s.body x)))
+    symmetrical_chain x c =
+        let e = invol_chain x c in
+        (tr L (sym x).0 (
+            cap_mono L (L.le_refl (s.body x))
+              (i.mono (s.body (i.body x)) (s.body x) (s.mono (i.body x) x e.0))),
+          tr L
+            (cap_mono L (L.le_refl (s.body x))
+              (i.mono (s.body x) (s.body (i.body x)) (s.mono x (i.body x) e.1)))
+            (sym x).1)
+
+    pub symmetric_pfp : (x : X) → i.body x ⊑ x → x ⊑ s.body x → x ⊑ b.body x
+    symmetric_pfp x ix sx =
+        let xi = tr L (inv x).1 (i.mono (i.body x) x ix) in
+        let low = tr L ix (tr L sx (s.mono x (i.body x) xi)) in
+        tr L (cap_greatest L sx (tr L (inv x).1 (i.mono (i.body x) (s.body (i.body x)) low)))
+          (sym x).1

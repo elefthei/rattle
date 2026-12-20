@@ -1,0 +1,118 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- std.Codata: the kit that a `coinductive record` and a definition by copatterns are written in. AnTT reads both as sugar and writes them
+-- out in these names over std.M.Indexed; the kernel knows nothing of them. A hand-written text may use the kit as well.
+--   cofix c              a function `(y : Y) → M (at y)` from one step `c y` for each argument; a field's step either goes on (`call`) or stops
+--   out-cofix            its unfolding, as a path: `out (cofix y)` is `c y` with each call resumed      resume-call
+--   coind_wrapped        values of a record that wraps M are equal where a bisimulation relates them
+-- The laws hold BY A PATH, and none by computation.
+from std.Logic use Empty, inl, inr, ◌⊎◌
+from std.Path use ap, path_j, refl, subst, subst_refl, sym, ◌∙◌, ◌≡◌
+
+-- a right side that is a value
+abbrev pub value {ℓ ℓ'} : {L : Type ℓ} {A : Type ℓ'} → A → L ⊎ A
+value a = inr a
+
+-- a plain field as a clause gives it: a value, never a call
+abbrev pub Plain {ℓ} : Type ℓ → Type ℓ
+Plain A = Empty {ℓ} ⊎ A
+
+abbrev pub given {ℓ} : {A : Type ℓ} → Plain A → A
+given (inl e) = elim e [ ]
+given (inr a) = a
+
+mod _ {ι κ} {I : Type ι} {Y : Type κ} (at : Y → I) where
+  -- a seed that lands at index j
+  abbrev pub Seed : I → Type (ι ⊔ κ)
+  Seed j = (y : Y) × (at y ≡ j)
+
+  -- a right side that calls the function again
+  abbrev pub again {ℓ} : {W : Type ℓ} (y : Y) → Seed (at y) ⊎ W
+  again y = inl (y, refl)
+
+  -- a corecursive field as a clause gives it
+  abbrev pub Leaf {ℓ} : I → Type ℓ → Type (ι ⊔ κ ⊔ ℓ)
+  Leaf j W = Seed j ⊎ W
+
+mod _ {ι ℓ ℓ'} {I : Type ι} (S : I → Type ℓ) (P : (i : I) → S i → Type ℓ')
+    (next : (i : I) (s : S i) → P i s → I) where
+  use std.M.Indexed S P next as Mi
+
+  abbrev pub Node : I → Type (ℓ ⊔ ℓ')
+  Node i = Mi.F Mi.M i
+
+  mod _ {κ} {Y : Type κ} (at : Y → I) where
+    abbrev pub Call : I → Type (ι ⊔ ℓ ⊔ ℓ' ⊔ κ)
+    Call j = Seed at j ⊎ Mi.M j
+
+    abbrev pub call : (y : Y) → Call (at y)
+    call y = inl (y, refl)
+
+    abbrev pub stop : {j : I} → Mi.M j → Call j
+    stop m = inr m
+
+    abbrev pub arm {ℓw} : {W : Type ℓw} {j : I} → (W → Mi.M j) → Leaf at j W → Call j
+    arm raw (inl s) = inl s
+    arm raw (inr w) = inr (raw w)
+
+    abbrev pub Step : Y → Type (ι ⊔ ℓ ⊔ ℓ' ⊔ κ)
+    Step y = Mi.F Call (at y)
+
+    mod _ (c : (y : Y) → Step y) where
+      -- one step from a seed: the step of its argument, moved along the seed's path
+      abbrev seed-step : (j : I) → Seed at j → Mi.F Call j
+      seed-step j s = subst (Mi.F Call) s.1 (c s.0)
+
+      pub cofix : (y : Y) → Mi.M (at y)
+      cofix y = Mi.apo seed-step (at y) (y, refl)
+
+      abbrev pub resume : (j : I) → Call j → Mi.M j
+      resume j (inl s) = subst Mi.M s.1 (cofix s.0)
+      resume j (inr m) = m
+
+      abbrev pub Unfolds : Y → Type (ℓ ⊔ ℓ')
+      Unfolds y = Mi.out (at y) (cofix y) ≡ Mi.fmap resume (at y) (c y)
+
+      agree : (j : I) (z : Call j) → Mi.apo_k seed-step j z ≡ resume j z
+      unfolding cofix
+      agree j (inl s) =
+          path_j (λ j' p. Mi.apo seed-step j' (s.0, p) ≡ subst Mi.M p (cofix s.0))
+            (sym (subst_refl Mi.M (cofix s.0))) s.1
+      agree j (inr m) = refl
+
+      pub out-cofix : (y : Y) → Unfolds y
+      unfolding cofix
+      out-cofix y =
+          Mi.out-apo seed-step (at y) (y, refl)
+          ∙ ap (Mi.fmap (Mi.apo_k seed-step) (at y)) (subst_refl (Mi.F Call) (c y))
+          ∙ λ k. Mi.fmap (λ j z. agree j z k) (at y) (c y)
+
+      pub resume-call : (y : Y) → resume (at y) (call y) ≡ cofix y
+      resume-call y = subst_refl Mi.M (cofix y)
+
+  mod _ (W : I → Type (ℓ ⊔ ℓ')) (raw : (i : I) → W i → Mi.M i) (wrap : (i : I) → Mi.M i → W i)
+      (same : (i : I) (w : W i) → wrap i (raw i w) ≡ w) where
+    mod _ {κ} (Q : (i : I) → W i → W i → Type κ) where
+      -- two values with a proof that `Q` relates them
+      abbrev pub Related : I → Type (ℓ ⊔ ℓ' ⊔ κ)
+      Related i = (a : W i) × (b : W i) × Q i a b
+
+      -- `α` makes `Q` a bisimulation of the trees that the values wrap
+      abbrev pub Coind : Type (ι ⊔ ℓ ⊔ ℓ' ⊔ κ)
+      Coind =
+          (α : (i : I) → Related i → Mi.F Related i)
+          → ((i : I) (t : Related i)
+              → Mi.out i (raw i t.0) ≡ Mi.fmap (λ j (u : Related j). raw j u.0) i (α i t))
+          → ((i : I) (t : Related i)
+              → Mi.out i (raw i t.1) ≡ Mi.fmap (λ j (u : Related j). raw j u.1) i (α i t))
+          → (i : I) (a b : W i) → Q i a b
+          → a ≡ b
+
+      pub coind_wrapped : Coind
+      coind_wrapped α h₁ h₂ i a b q =
+          sym (same i a)
+          ∙ ap (wrap i) (
+              Mi.unique α (λ j (u : Related j). raw j u.0) h₁ i (a, b, q)
+              ∙ sym (Mi.unique α (λ j (u : Related j). raw j u.1) h₂ i (a, b, q)))
+          ∙ same i b

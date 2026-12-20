@@ -1,0 +1,9 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Coinduction in complete lattices by the tower of Damien Pous's library for Coq (theories/lattice.v, tower.v, rel.v), under excluded
+-- middle. Read Tower first.
+pub mod Lattice
+pub mod Tower
+pub mod Rel
+pub mod Tests

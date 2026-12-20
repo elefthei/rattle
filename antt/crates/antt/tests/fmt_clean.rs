@@ -44,8 +44,9 @@ fn library_roots(antt: &Path) -> Result<Vec<PathBuf>, String> {
     trees.insert(2, antt.join("lib/native-text"));
     trees.insert(3, antt.join("lib/reals"));
     trees.insert(4, antt.join("lib/reals-classical"));
-    trees.insert(5, antt.join("lib/solver"));
-    trees.insert(6, antt.join("lib/solver/examples"));
+    trees.insert(5, antt.join("lib/coinduction-classical"));
+    trees.insert(6, antt.join("lib/solver"));
+    trees.insert(7, antt.join("lib/solver/examples"));
     trees.push(antt.join("tools/arith"));
     let canon = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     let mut roots = Vec::new();
