@@ -48,6 +48,7 @@ module.exports = grammar({
     $._block_close,
     $._instance,
     $._pattern,
+    $._coinductive,
     $._from,
     $.block_comment,
     $._error_sentinel,
@@ -124,7 +125,8 @@ module.exports = grammar({
 
     data_declaration: ($) => headed($, "data"),
 
-    record_declaration: ($) => prec.dynamic(1, headed($, "record")),
+    // (`coinductive` is a word only in front of `record`)
+    record_declaration: ($) => prec.dynamic(1, headed($, "record", alias($._coinductive, $.keyword))),
 
     module_declaration: ($) =>
       seq(
@@ -279,10 +281,12 @@ function keyword($, ...spellings) {
 /**
  * @param {GrammarSymbols<string>} $
  * @param {string} head
+ * @param {RuleOrLiteral} [before] what may stand right before `head`
  */
-function headed($, head) {
+function headed($, head, before) {
   return seq(
     optional($._marks),
+    ...(before ? [optional(before)] : []),
     keyword($, head),
     field("name", $.name),
     optional($._rest),

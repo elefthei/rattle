@@ -699,7 +699,7 @@ fn a_slip_of_form_is_told_antts_way() {
         (
             Slip::Copattern,
             &[
-                "q : Pair ℕ ℕ\nq .fst = zero\nq .snd = zero\n",
+                "record Pair (A B : Type 0) : Type 0 where\n  fst : A\n  snd : B\n\nq : Pair ℕ ℕ\nq .fst = zero\nq .snd = zero\n",
                 "data Is : ℕ → Type 0 where\n  is : (n : ℕ) → Is n\n\nt : (n : ℕ) → Is n → ℕ\nt .m (is m) = m\n",
             ],
             "q : Pair ℕ ℕ\nq = record { fst = zero; snd = zero }\n\ndata Is : ℕ → Type 0 where\n  is : (n : ℕ) → Is n\n\nt : (n : ℕ) → Is n → ℕ\nt _ (is m) = m\n",

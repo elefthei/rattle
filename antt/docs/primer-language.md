@@ -312,6 +312,28 @@ x_less_one record { x = suc a; .. } = a
 x_less_one _ = zero
 ```
 
+#### Codata: `coinductive record`, copatterns, `antt expand`
+
+A `coinductive record` is a record whose values may go on for ever: a field whose type ends in the record is corecursive.
+A value of it is defined by copatterns, a clause for each field, `f x .field = …`, whose right side is a value or a call `f …` of the function itself, as a whole.
+
+```
+coinductive record Stream (A : Type 0) : Type 0 where
+  head : A
+  tail : Stream A
+
+nats : ℕ → Stream ℕ
+nats n .head = n
+nats n .tail = nats (suc n)
+```
+
+Both are sugar: a file is read with them written out over the M-types of `std.M.Indexed` and the kit `std.Codata`, and `antt expand FILE` prints that text.
+An error in what a declaration is written out as is placed at the declaration's first line.
+A field is observed by a function, `Stream-head s`, not by `s.head`.
+Each clause gives a law that holds by a path, `nats-tail n : Stream-tail (nats n) ≡ nats (suc n)`; `Stream-coind` proves two values equal from a bisimulation.
+A field's type cannot use another field, the arguments of a copattern clause are variables, and a definition by copatterns takes no `where` block and no `unfolding` line.
+`std.Coinduction` has parametrized coinduction over containers; the library `coinduction_classical` (`lib/coinduction-classical`) has the tower of Pous's coinduction library, under excluded middle.
+
 ### 4.5 `data`, clauses, pattern matching, `elim`, recursion, termination, `mutual`
 
 Parameters stand left of the colon, indices right of it, constructors under `where`.

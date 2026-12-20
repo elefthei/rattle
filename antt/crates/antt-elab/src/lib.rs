@@ -43,6 +43,7 @@ mod atomic_write;
 pub mod build;
 mod by_need;
 pub mod carried;
+mod codata;
 pub mod cst;
 mod deep;
 mod directory;
@@ -138,6 +139,37 @@ pub fn parse_file_with(
 ) -> Result<(token::Tokens, cst::Cst), SyntaxError> {
     let raw = token::lex_with(src, token::Guests::new(plugins, stack))?;
     parse_lexed(src, raw, stack)
+}
+
+/// [`parse_file_with`] of the text as it is written: a `coinductive record` and copatterns are kept, not written out ([`layout::layout_raw`]). For the formatter.
+pub fn parse_file_raw_with(
+    src: &str,
+    stack: antt_terms::StackBudget,
+    plugins: &plugin::Plugins,
+) -> Result<(token::Tokens, cst::Cst), SyntaxError> {
+    let raw = token::lex_with(src, token::Guests::new(plugins, stack))?;
+    let toks = layout::layout_raw(src, raw)?;
+    let cst = parse::parse(src, &toks, stack)?;
+    Ok((toks, cst))
+}
+
+/// `src` with its `coinductive record`s and definitions by copatterns written out as ordinary text, the text that a file is read as; `None`
+/// if it has neither (`antt expand`).
+pub fn expand_codata(
+    src: &str,
+    stack: antt_terms::StackBudget,
+) -> Result<Option<String>, SyntaxError> {
+    codata::expand(src, stack)
+}
+
+/// The text that a file's text is read as: [`expand_codata`] of it, on a thread of its own with a large stack; `None` if it has no
+/// codata. A thread that cannot be started leaves the text as written.
+pub fn written_out(src: &str) -> Result<Option<String>, SyntaxError> {
+    if !codata::may_hold_codata(src) {
+        return Ok(None);
+    }
+    let text = src.to_string();
+    antt_terms::try_with_large_stack(move |stack| codata::expand(&text, stack)).unwrap_or(Ok(None))
 }
 
 fn parse_lexed(

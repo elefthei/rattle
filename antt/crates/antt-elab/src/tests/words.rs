@@ -5,7 +5,9 @@
 
 use crate::cst::{Decl, Mark};
 use crate::ide::lexical_kind;
-use crate::parse::{is_the_mark_instance, is_the_mark_pattern, is_the_word_instances};
+use crate::parse::{
+    is_the_mark_instance, is_the_mark_pattern, is_the_word_coinductive, is_the_word_instances,
+};
 use crate::token::{RESERVED, Rw, TokKind, Trivium, is_name_char, segments};
 use antt_ide::TokenKind;
 use antt_terms::StackBudget;
@@ -42,6 +44,8 @@ const SAMPLES: &[&str] = &[
     "f = let instance x = y in let instance = y in instance",
     "pub from M {x = from} use from, a",
     "from x = from where open x use a",
+    "pub coinductive record S : Type 0 where",
+    "coinductive : coinductive",
 ];
 
 fn color(word: Rw) -> &'static str {
@@ -54,7 +58,7 @@ fn color(word: Rw) -> &'static str {
 
 /// The tokens of `text` that an editor colors, in order, each with its kind. Names and brackets are left out.
 fn read(text: &str) -> Vec<(&'static str, &str)> {
-    let toks = crate::token::lex(text).and_then(|toks| crate::layout::layout(text, toks));
+    let toks = crate::token::lex(text).and_then(|toks| crate::layout::layout_raw(text, toks));
     let toks = toks.unwrap_or_else(|e| panic!("{}", e.render(text)));
     let mut found = Vec::new();
     for (at, t) in toks.toks.iter().enumerate() {
@@ -66,6 +70,7 @@ fn read(text: &str) -> Vec<(&'static str, &str)> {
             TokKind::Name if is_the_mark_pattern(text, &toks, at) => ("keyword", t.span),
             TokKind::Name if is_the_mark_instance(text, &toks, at) => ("keyword", t.span),
             TokKind::Name if is_the_word_instances(text, &toks, at) => ("keyword", t.span),
+            TokKind::Name if is_the_word_coinductive(text, &toks, at) => ("keyword", t.span),
             kind => match lexical_kind(kind) {
                 Some(TokenKind::Number) => ("numeral", t.span),
                 Some(TokenKind::String) => ("text", t.span),

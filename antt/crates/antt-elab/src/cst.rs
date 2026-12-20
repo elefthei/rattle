@@ -930,6 +930,8 @@ pub enum ConDecl {
 
 #[derive(Clone, Debug)]
 pub struct RecordDecl {
+    /// the word `coinductive` in front of `record`: then the record is sugar, which [`crate::codata`] writes out
+    pub coinductive: Option<TokIx>,
     pub kw: TokIx,
     pub name: TokIx,
     pub levels: Option<LevelParams>,
@@ -978,7 +980,7 @@ impl Cst {
             Decl::Sig { name, .. } => *name,
             Decl::Def { lhs, .. } => self.expr_toks(*lhs).0,
             Decl::Data(x) => x.kw,
-            Decl::Record(x) => x.kw,
+            Decl::Record(x) => x.coinductive.unwrap_or(x.kw),
             Decl::Mutual(b) => b.kw,
             Decl::Use(u) => u.kw,
             Decl::Open(o) => o.kw,

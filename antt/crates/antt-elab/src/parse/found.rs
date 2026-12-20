@@ -48,6 +48,11 @@ impl SyntaxError {
     }
 }
 
+/// A text of the file's, quoted in a finding: for findings that are made of a parsed text elsewhere ([`crate::codata`]).
+pub(crate) fn quoted_text(text: String) -> Quoted {
+    Quoted::of_the_source(Some(text))
+}
+
 impl Parser<'_> {
     /// [`Self::err`] of the finding that `finding` makes, at token `i`. It is handed the parser, so that a plain place's closure captures nothing; and the finding is made in here, out of line:
     /// the parser's functions recurse as deep as the text nests, and a finding made in one of them would lie in its frame.

@@ -166,6 +166,15 @@ impl Span {
     }
 }
 
+/// The first words of the line that opens a declaration written out of another text. A text written out of another holds, for each
+/// declaration written out, a line with `WRITTEN_OUT`, a decimal count `K` and `⟫`, then the lines that stand for the declaration, then a
+/// line with [`WRITTEN_OUT_ENDS`]; `K` is how many lines the declaration takes as written. [`LineMap`] counts the lines between as the
+/// declaration's first line, and those after as the lines they were as written.
+pub const WRITTEN_OUT: &str = "-- ⟪expand ";
+
+/// The line that closes a declaration written out ([`WRITTEN_OUT`]).
+pub const WRITTEN_OUT_ENDS: &str = "-- ⟪end⟫";
+
 /// Line starts of a source text, for turning byte offsets into 1-based (line, column) pairs.
 /// Columns count code points, as the layout rule does.
 #[derive(Debug)]
@@ -176,6 +185,9 @@ pub struct LineMap {
     /// from the nearest mark before it. Counted from the line's start, n positions on one line of n
     /// bytes take time by n²: 2.4 s for a report on 24,000 terms in one line of 456 KB.
     marks: Vec<(u32, u32)>,
+    /// For each line, the 1-based line to print: that of the text as written ([`WRITTEN_OUT`]); empty when the text has nothing
+    /// written out, and each line is printed as itself.
+    shown: Vec<u32>,
 }
 
 /// How far apart, in bytes, the marks within a long line stand ([`LineMap`]).
@@ -206,7 +218,38 @@ impl LineMap {
                 }
             }
         }
-        LineMap { starts, marks }
+        let mut shown = Vec::new();
+        if src.contains(WRITTEN_OUT) {
+            // (next: the next line as written; inside: the line shown and the lines taken, within a declaration written out)
+            let (mut next, mut inside) = (1u32, None::<(u32, u32)>);
+            let ends = starts[1..].iter().copied().chain([src.len() as u32]);
+            for (&start, end) in starts.iter().zip(ends) {
+                let line = &src[start as usize..end as usize];
+                match inside {
+                    Some((at, takes)) => {
+                        shown.push(at);
+                        if line.contains(WRITTEN_OUT_ENDS) {
+                            next = at + takes;
+                            inside = None;
+                        }
+                    }
+                    None => {
+                        shown.push(next);
+                        let takes = (line.split_once(WRITTEN_OUT))
+                            .and_then(|(_, rest)| rest.split_once('⟫')?.0.parse::<u32>().ok());
+                        match takes {
+                            Some(takes) => inside = Some((next, takes.max(1))),
+                            None => next += 1,
+                        }
+                    }
+                }
+            }
+        }
+        LineMap {
+            starts,
+            marks,
+            shown,
+        }
     }
 
     /// The 0-based line that byte offset `off` of the text stands on, and the offset at which that
@@ -220,7 +263,7 @@ impl LineMap {
     }
 
     /// 1-based line and 1-based code-point column of byte offset `off` in `src`, the text this map
-    /// was made from. In a build without debug assertions it answers for every offset: an offset
+    /// was made from; the line is that of the text as written, if `src` was written out of another ([`WRITTEN_OUT`]). In a build without debug assertions it answers for every offset: an offset
     /// past the end counts as the end, and an offset inside a multi-byte character as that
     /// character's first byte. This is a PRINTING helper, and a panic while an error is being printed hides the
     /// error. But such an offset is no position of `src`, and every producer of positions that do
@@ -250,7 +293,8 @@ impl LineMap {
             _ => (start, 0),
         };
         let col = before + src[from as usize..off as usize].chars().count();
-        (line + 1, col + 1)
+        let shown = self.shown.get(line).map_or(line + 1, |&l| l as usize);
+        (shown, col + 1)
     }
 }
 
@@ -345,5 +389,17 @@ mod tests {
                 assert_eq!(at, if off == 4 { (2, 1) } else { (2, 4) });
             }
         }
+    }
+
+    /// The lines of a declaration written out, marks included, are counted as its first line as written, and the lines after it as the
+    /// lines they were as written; a text with nothing written out is counted as it is.
+    #[test]
+    fn lines_written_out_count_as_the_lines_they_stand_for() {
+        let src = "one\n-- ⟪expand 3⟫\nfirst\nsecond\nthird\nfourth\n-- ⟪end⟫\nlast\n";
+        let map = LineMap::new(src);
+        let line = |word: &str| map.line_col(src, src.find(word).expect("there") as u32).0;
+        let lines = ["one", "first", "fourth", "-- ⟪end", "last"].map(line);
+        assert_eq!(lines, [1, 2, 2, 2, 5]);
+        assert_eq!(LineMap::new("a\nb\n").line_col("a\nb\n", 2), (2, 1));
     }
 }

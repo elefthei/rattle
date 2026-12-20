@@ -42,10 +42,49 @@ pub enum Finding in Parse {
     CannotContinue = "cannot-continue" { found: Token, in_a_do_block: bool },
     /// In a stretch of antt text inside a plug-in's syntax, a closer stands with no bracket open.
     CloserOfNothingInAnttText = "closer-of-nothing-in-antt-text" { closer: Token, until: EndingToken },
+    /// The expansion of a `coinductive record` or of a definition by copatterns does not parse: a fault of AnTT's templates. The error's place is the whole declaration.
+    CodataExpansion = "codata-expansion" {
+        /// what the reader said of the expanded text
+        said: Quoted,
+    },
+    /// A name of a `coinductive record` or of a definition by copatterns ends in `⁺`, which is kept for the names of what it is built from.
+    CodataNameTaken = "codata-name-taken",
+    /// A `coinductive record` or a copattern stands in a text that is checked as it is written, as an editor's is: a file is read with them written out, and `antt expand` prints that text. The error's place is the word or the field.
+    CodataNotWrittenOut = "codata-not-written-out",
+    /// A field's type in a `coinductive record` names another field. The error's place is that name.
+    CoinductiveFieldMentionsAField = "coinductive-field-mentions-a-field",
+    /// A field of a `coinductive record` has a name that what the record is built from takes. The error's place is the field's name.
+    CoinductiveFieldNameTaken = "coinductive-field-name-taken",
+    /// A field's type in a `coinductive record` names the record, and is not `(x : A) → … → R args` with the record last and nowhere else. The error's place is the field's name.
+    CoinductiveFieldOfAnotherForm = "coinductive-field-of-another-form",
+    /// A `coinductive record` has a line that is no field: an `open` line, a fixity, a field with levels, or a parameter that is a cofibration. The error's place is that line.
+    CoinductiveRecordLine = "coinductive-record-line",
     /// `[ x, ]` stands where `[ x ]` is a cofibration. The error's place is the comma.
     CommaAfterACofibration = "comma-after-a-cofibration",
     /// A brace group stands after a constructor's name.
     ConstructorDeclaresLevelParameters = "constructor-declares-level-parameters",
+    /// An argument of a copattern clause is no variable. The error's place is that argument.
+    CopatternArgumentNotAVariable = "copattern-argument-not-a-variable",
+    /// A clause under the signature of a definition by copatterns has no field on its left side, or two. The error's place is the clause.
+    CopatternClauseOfAnotherForm = "copattern-clause-of-another-form",
+    /// The clauses of a definition by copatterns have different numbers of arguments before the field. The error's place is the first that differs.
+    CopatternClausesDisagree = "copattern-clauses-disagree",
+    /// A field of the coinductive record that a definition by copatterns defines a value of has no clause. The error's place is the signature's name.
+    CopatternFieldMissing = "copattern-field-missing" { field: Quoted },
+    /// Two clauses of a definition by copatterns are for one field. The error's place is the second.
+    CopatternFieldTwice = "copattern-field-twice",
+    /// A definition by copatterns calls itself elsewhere than as the whole right side of a clause. The error's place is that call.
+    CopatternNotGuarded = "copattern-not-guarded",
+    /// Copatterns define a value of something that is no coinductive record. The error's place is the field.
+    CopatternOfNoCoinductiveRecord = "copattern-of-no-coinductive-record",
+    /// A clause of a definition by copatterns is for a field that the record does not have. The error's place is the field.
+    CopatternOfNoField = "copattern-of-no-field",
+    /// A definition by copatterns stands under no signature, or under one that does not read `h : (x : A) → … → R args` with a place for each argument before the field. The error's place is the clause or the signature.
+    CopatternSignature = "copattern-signature",
+    /// An `unfolding` line stands under the signature of a definition by copatterns. The error's place is the line.
+    CopatternUnfolding = "copattern-unfolding",
+    /// A clause of a definition by copatterns has a `where` block. The error's place is the word.
+    CopatternWhere = "copattern-where",
     /// `--` stands right after a character after which it begins no comment.
     DashesRightAfterACharacter = "dashes-right-after-a-character" {
         before: Quoted,
@@ -776,6 +815,57 @@ impl Worded for Finding {
                     .words("` is never closed: the antt text that it stands in should end at a `")
                     .ending_token(until)
                     .words("` that is a token by itself, outside every bracket");
+            }
+            Finding::CodataExpansion { said } => {
+                to.words("the expansion of this declaration does not parse, which is a fault of AnTT's: ").quoted(said);
+            }
+            Finding::CodataNameTaken => {
+                to.words("names that end in `⁺` are kept for what the declaration is built from");
+            }
+            Finding::CodataNotWrittenOut => {
+                to.words("this text is checked as it is written, and a `coinductive record` and copatterns are read once they are written out: `antt check FILE` does that, and `antt expand FILE` prints the text that is checked");
+            }
+            Finding::CoinductiveFieldMentionsAField => {
+                to.words("in a coinductive record a field's type cannot use another field");
+            }
+            Finding::CoinductiveFieldNameTaken => {
+                to.words("this name is taken by what the record is built from: `raw`, `Shape`, `Pos`, `S`, `P`, `next`, `ix`, `wrap`, `shape`, `build`, `cofix`, `coind`, and the names that begin with `at-` or end in `-law`");
+            }
+            Finding::CoinductiveFieldOfAnotherForm => {
+                to.words("a field's type either does not mention the record, or is `(x : A) → … → R args`, with the record last and nowhere else");
+            }
+            Finding::CoinductiveRecordLine => {
+                to.words("a coinductive record has only fields, and its parameters are binders `(x : A)` or `{x : A}`");
+            }
+            Finding::CopatternArgumentNotAVariable => {
+                to.words("the arguments of a copattern clause are variables");
+            }
+            Finding::CopatternClauseOfAnotherForm => {
+                to.words("each clause of a definition by copatterns ends its left side in one field: `f x .field = …`");
+            }
+            Finding::CopatternClausesDisagree => {
+                to.words("the clauses of a definition by copatterns take one number of arguments before the field");
+            }
+            Finding::CopatternFieldMissing { field } => {
+                to.words("a definition by copatterns has a clause for each field of the record, and none is for `").quoted(field).words("`");
+            }
+            Finding::CopatternFieldTwice => {
+                to.words("a definition by copatterns has one clause for each field");
+            }
+            Finding::CopatternNotGuarded => {
+                to.words("a function defined by copatterns can be called only as the whole right side of a clause");
+            }
+            Finding::CopatternOfNoCoinductiveRecord => {
+                to.words("copatterns define a value of a coinductive record only, and this definition's result is none");
+            }
+            Finding::CopatternOfNoField => {
+                to.words("the record has no field of this name");
+            }
+            Finding::CopatternSignature => {
+                to.words("a definition by copatterns stands right under its signature, among the declarations of a file or a block, and the signature reads `h : (x : A) → … → R args`: a place for each argument before the field, then the coinductive record");
+            }
+            Finding::CopatternUnfolding | Finding::CopatternWhere => {
+                to.words("a definition by copatterns takes no `unfolding` line and no `where` block: put that in a function of its own and call it");
             }
             Finding::CannotContinue {
                 found,

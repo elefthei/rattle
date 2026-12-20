@@ -1,0 +1,12 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- Refused by the type checker: a plain field is given a value, never a call.
+from std.Nat use ℕ
+
+coinductive record Stream (A : Type 0) : Type 0 where
+  head : A
+  tail : Stream A
+
+loop : ℕ → Stream ℕ
+loop n .head = loop n
+loop n .tail = loop n

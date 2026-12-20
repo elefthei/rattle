@@ -498,8 +498,10 @@ impl ReadText {
     /// Whether the file is gone, cannot be read, or holds other text. It always reads the file: size and timestamps can miss a write.
     fn changed(&self) -> bool {
         // (a read of a FIFO would wait for ever)
-        let same = |bytes: Vec<u8>| crate::artifact::sha256(&bytes) == self.hash;
-        !(self.path.is_file() && std::fs::read(&self.path).is_ok_and(same))
+        let same = |text: String| {
+            crate::artifact::sha256(crate::codata::read_as(text).as_bytes()) == self.hash
+        };
+        !(self.path.is_file() && std::fs::read_to_string(&self.path).is_ok_and(same))
     }
 }
 
@@ -2031,7 +2033,8 @@ fn tokens(
             TokKind::Name
                 if crate::parse::is_the_mark_pattern(src, toks, at)
                     || crate::parse::is_the_mark_instance(src, toks, at)
-                    || crate::parse::is_the_word_instances(src, toks, at) =>
+                    || crate::parse::is_the_word_instances(src, toks, at)
+                    || crate::parse::is_the_word_coinductive(src, toks, at) =>
             {
                 Some(TokenKind::Keyword)
             }

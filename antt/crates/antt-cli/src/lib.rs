@@ -109,6 +109,7 @@
 //!                            check the modules at DIR, and write what they show into FILE (docs/tooling.md)
 //! antt print --json FILE.oantt…|FILE.iantt…|DIR…
 //!                            modules' checked files, out of the cache, as JSON: one line for each file, or for each part of an interface (docs/tooling.md); it takes -j
+//! antt expand FILE           FILE with its `coinductive record`s and definitions by copatterns written out, the text that a file is read as
 //! antt help                  this text, with the native extensions this build offers listed
 //!                            under their flag (also --help, -h; stdout, exit 0)
 //! antt COMMAND --help        that command's own help, a line for each of its flags (or -h; either may stand anywhere
@@ -143,7 +144,7 @@ fn usage_text(registry: NativeRegistry) -> String {
     let mut s = String::from(
         "usage: antt check [--timings] [--step-limit N] [--memory-limit SIZE] [--arena-nodes N] [-j N] [--allow-holes] [--goals] [--no-advice] [--allow-axioms NAME,…] [--interfaces] [--recheck-links DIR] [--no-cache] [--allow-native-ext EXT,…] FILE|DIR | antt print [--standalone] [--step-limit N] [--memory-limit SIZE] [--arena-nodes N] [-j N] [--interfaces] [--recheck-links DIR] [--no-cache] [--allow-native-ext EXT,…] FILE [NAME] | antt print FILE.oantt | antt print --json [-j N] FILE.oantt…|FILE.iantt…|DIR… | antt print FILE.decls.oantt\n       \
          antt nf [--shared] [--whole] [--proofs] [--step-limit N] [--memory-limit SIZE] [--arena-nodes N] [-j N] [--interfaces] [--recheck-links DIR] [--no-cache] [--allow-native-ext EXT,…] FILE NAME | antt type [--step-limit N] [--memory-limit SIZE] [--arena-nodes N] [-j N] [--interfaces] [--recheck-links DIR] [--no-cache] [--allow-native-ext EXT,…] FILE NAME\n       \
-         antt fmt [--check | --stdout] [--turn-imports] FILE… | antt lsp [--stdio] | antt info [--json] [--no-cache] [--step-limit N] [--allow-native-ext EXT,…] FILE[:LINE:COL[-LINE:COL]] | antt tokens [--no-cache] [--step-limit N] [--type-limit BYTES] [--allow-native-ext EXT,…] FILE | antt report [--step-limit N] [--memory-limit SIZE] [--arena-nodes N] [--allow-holes] [--no-advice] [--allow-axioms NAME,…] [--interfaces] [--recheck-links DIR] [--no-cache] [--allow-native-ext EXT,…] FILE.antt | antt report [--step-limit N] [--memory-limit SIZE] [--arena-nodes N] [-j N] [--declared] [--allow-holes] [--allow-axioms NAME,…] [--interfaces] [--recheck-links DIR] [--no-cache] [--allow-native-ext EXT,…] DIR\n       \
+         antt fmt [--check | --stdout] [--turn-imports] FILE… | antt expand FILE | antt lsp [--stdio] | antt info [--json] [--no-cache] [--step-limit N] [--allow-native-ext EXT,…] FILE[:LINE:COL[-LINE:COL]] | antt tokens [--no-cache] [--step-limit N] [--type-limit BYTES] [--allow-native-ext EXT,…] FILE | antt report [--step-limit N] [--memory-limit SIZE] [--arena-nodes N] [--allow-holes] [--no-advice] [--allow-axioms NAME,…] [--interfaces] [--recheck-links DIR] [--no-cache] [--allow-native-ext EXT,…] FILE.antt | antt report [--step-limit N] [--memory-limit SIZE] [--arena-nodes N] [-j N] [--declared] [--allow-holes] [--allow-axioms NAME,…] [--interfaces] [--recheck-links DIR] [--no-cache] [--allow-native-ext EXT,…] DIR\n       \
          antt interface [--step-limit N] [--memory-limit SIZE] [--arena-nodes N] [-j N] [--allow-axioms NAME,…] [--allow-native-ext EXT,…] DIR FILE\n       \
          antt help [COMMAND] | antt COMMAND --help | antt --version\n\
          Except for lsp, a command's flags may stand anywhere among its arguments, each at most once.\n\
@@ -194,7 +195,7 @@ fn usage(registry: NativeRegistry) -> ExitCode {
 }
 
 /// What each command does, in a line, for its own help ([`help_for`]).
-const COMMANDS: [(&str, &str); 10] = [
+const COMMANDS: [(&str, &str); 11] = [
     (
         "check",
         "checks every declaration of FILE, or of the project or library at DIR; prints each one that is not admitted, and FILE's holes with their goals (of DIR it counts them)",
@@ -214,6 +215,10 @@ const COMMANDS: [(&str, &str); 10] = [
     (
         "fmt",
         "rewrites surface files in the canonical layout, 100 columns wide; it reads operators' fixities off the modules that a file's `use` lines name, and checks nothing",
+    ),
+    (
+        "expand",
+        "prints FILE with its `coinductive record`s and definitions by copatterns written out as ordinary text, which `antt check` reads; it checks nothing",
     ),
     (
         "lsp",
@@ -607,6 +612,38 @@ fn fmt(
         (_, true, _) => ExitCode::from(1),
         (_, _, true) => ExitCode::from(COULD_NOT_TELL),
         _ => ExitCode::SUCCESS,
+    }
+}
+
+/// `antt expand FILE`: the text that a file with codata is read as (`antt_elab::expand_codata`), on standard output; a file with none comes
+/// out as it is. An error in what a declaration is written out as is placed at the declaration's first line. Exit 1 if a declaration is of
+/// none of the forms that are written out, 2 if the file cannot be read, 3 at the stack's limit.
+fn expand(args: &[String], stack: antt_terms::StackBudget, out: &mut Out) -> ExitCode {
+    let [file] = args else {
+        return miscalled("expand", args);
+    };
+    if file.starts_with('-') {
+        return miscalled("expand", args);
+    }
+    let src = match std::fs::read_to_string(file) {
+        Ok(s) => s,
+        Err(e) => {
+            say(format_args!("antt: cannot read {file}: {e}"));
+            return ExitCode::from(CALLED_INCORRECTLY);
+        }
+    };
+    match antt_elab::expand_codata(&src, stack) {
+        Ok(text) => {
+            out.text(format_args!("{}", text.as_deref().unwrap_or(&src)));
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            say(format_args!("{file}:{}", e.render(&src)));
+            match e.kind {
+                antt_elab::error::SyntaxErrorKind::ResourceLimit => ExitCode::from(COULD_NOT_TELL),
+                _ => ExitCode::from(1),
+            }
+        }
     }
 }
 
@@ -3623,6 +3660,7 @@ fn report(file: &str, opts: CheckOptions) -> ExitCode {
         ));
         return ExitCode::from(2);
     }
+    let src = antt_elab::written_out(&src).ok().flatten().unwrap_or(src);
     let (flagged, stack, advice) = (opts.natives, opts.limits.stack, !opts.no_advice);
     let opts = CheckOptions {
         for_a_report: true,
@@ -5965,6 +6003,9 @@ fn command(kernel: Option<kernel::Given>) -> ExitCode {
             fmt(&args[1..], stack, hold, registry, out)
         });
     }
+    if args.first().is_some_and(|c| c == "expand") {
+        return printing_on_kernel_stack(out, move |stack, _, out| expand(&args[1..], stack, out));
+    }
     if args.first().map(String::as_str) == Some("lsp") {
         // `--stdio` is what language clients habitually append (vscode-languageclient does for
         // a stdio transport); stdio is the only transport, so it is accepted and means nothing
@@ -6241,6 +6282,11 @@ fn command(kernel: Option<kernel::Given>) -> ExitCode {
             say(format_args!("antt: cannot read {file}: {e}"));
             return ExitCode::from(2);
         }
+    };
+    // (a `coinductive record` and copatterns are read written out; a refusal of them is the check's to report)
+    let src = match antt_elab::ide::is_surface(&file).then(|| antt_elab::written_out(&src)) {
+        Some(Ok(Some(text))) => text,
+        _ => src,
     };
     // a plain .antt file is the surface language; .core.antt the core text format
     if antt_elab::ide::is_surface(&file) {

@@ -19,8 +19,26 @@ Declared in `crates/antt-elab/src/matter/parse.rs`. What the columns are: `READM
 | `bundle-without-parentheses` | `BundleWithoutParentheses` | Several names follow `unfolding K =` with no parentheses around them. | none |
 | `cannot-continue` | `CannotContinue` | On the line where a declaration or a statement begins, a token stands that cannot go on with it. | `found: Token`; `in_a_do_block: bool` |
 | `closer-of-nothing-in-antt-text` | `CloserOfNothingInAnttText` | In a stretch of antt text inside a plug-in's syntax, a closer stands with no bracket open. | `closer: Token`; `until: EndingToken` |
+| `codata-expansion` | `CodataExpansion` | The expansion of a `coinductive record` or of a definition by copatterns does not parse: a fault of AnTT's templates. The error's place is the whole declaration. `said`: what the reader said of the expanded text. | `said: Quoted` |
+| `codata-name-taken` | `CodataNameTaken` | A name of a `coinductive record` or of a definition by copatterns ends in `⁺`, which is kept for the names of what it is built from. | none |
+| `codata-not-written-out` | `CodataNotWrittenOut` | A `coinductive record` or a copattern stands in a text that is checked as it is written, as an editor's is: a file is read with them written out, and `antt expand` prints that text. The error's place is the word or the field. | none |
+| `coinductive-field-mentions-a-field` | `CoinductiveFieldMentionsAField` | A field's type in a `coinductive record` names another field. The error's place is that name. | none |
+| `coinductive-field-name-taken` | `CoinductiveFieldNameTaken` | A field of a `coinductive record` has a name that what the record is built from takes. The error's place is the field's name. | none |
+| `coinductive-field-of-another-form` | `CoinductiveFieldOfAnotherForm` | A field's type in a `coinductive record` names the record, and is not `(x : A) → … → R args` with the record last and nowhere else. The error's place is the field's name. | none |
+| `coinductive-record-line` | `CoinductiveRecordLine` | A `coinductive record` has a line that is no field: an `open` line, a fixity, a field with levels, or a parameter that is a cofibration. The error's place is that line. | none |
 | `comma-after-a-cofibration` | `CommaAfterACofibration` | `[ x, ]` stands where `[ x ]` is a cofibration. The error's place is the comma. | none |
 | `constructor-declares-level-parameters` | `ConstructorDeclaresLevelParameters` | A brace group stands after a constructor's name. | none |
+| `copattern-argument-not-a-variable` | `CopatternArgumentNotAVariable` | An argument of a copattern clause is no variable. The error's place is that argument. | none |
+| `copattern-clause-of-another-form` | `CopatternClauseOfAnotherForm` | A clause under the signature of a definition by copatterns has no field on its left side, or two. The error's place is the clause. | none |
+| `copattern-clauses-disagree` | `CopatternClausesDisagree` | The clauses of a definition by copatterns have different numbers of arguments before the field. The error's place is the first that differs. | none |
+| `copattern-field-missing` | `CopatternFieldMissing` | A field of the coinductive record that a definition by copatterns defines a value of has no clause. The error's place is the signature's name. | `field: Quoted` |
+| `copattern-field-twice` | `CopatternFieldTwice` | Two clauses of a definition by copatterns are for one field. The error's place is the second. | none |
+| `copattern-not-guarded` | `CopatternNotGuarded` | A definition by copatterns calls itself elsewhere than as the whole right side of a clause. The error's place is that call. | none |
+| `copattern-of-no-coinductive-record` | `CopatternOfNoCoinductiveRecord` | Copatterns define a value of something that is no coinductive record. The error's place is the field. | none |
+| `copattern-of-no-field` | `CopatternOfNoField` | A clause of a definition by copatterns is for a field that the record does not have. The error's place is the field. | none |
+| `copattern-signature` | `CopatternSignature` | A definition by copatterns stands under no signature, or under one that does not read `h : (x : A) → … → R args` with a place for each argument before the field. The error's place is the clause or the signature. | none |
+| `copattern-unfolding` | `CopatternUnfolding` | An `unfolding` line stands under the signature of a definition by copatterns. The error's place is the line. | none |
+| `copattern-where` | `CopatternWhere` | A clause of a definition by copatterns has a `where` block. The error's place is the word. | none |
 | `dashes-right-after-a-character` | `DashesRightAfterACharacter` | `--` stands right after a character after which it begins no comment. `not_drawn`: which character that is, if it is one that is not drawn. | `before: Quoted`; `not_drawn: Option<Box<NotYet>>` |
 | `dashes-want-a-space` | `DashesWantASpace` | `--` stands right after a dot, where a segment or a field's name is read. | none |
 | `declaration-begins-with-do` | `DeclarationBeginsWithDo` | The word `do` stands where a declaration begins. | none |

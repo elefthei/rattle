@@ -879,7 +879,9 @@ impl Kept {
         let all = Vec::from_iter(all.map(|it| it.1).filter(|it| it.path != but));
         // (a read of a FIFO would wait for ever)
         let same = |it: &Source| {
-            it.path.is_file() && std::fs::read(&it.path).is_ok_and(|now| now == it.src.as_bytes())
+            it.path.is_file()
+                && std::fs::read_to_string(&it.path)
+                    .is_ok_and(|now| *crate::codata::read_as(now) == *it.src)
         };
         self.looked.changed().iter().any(|it| it.0 != but)
             || self.missing.sorted().any(|it| it.0.1)
@@ -896,10 +898,13 @@ impl Kept {
         self.ahead = Default::default();
     }
 
-    /// The text of the file at `path`: as it was read ahead, or else as it is now.
+    /// The text of the file at `path`: as it was read ahead, or else as it is now; written out, if it has codata.
     pub(crate) fn read(&self, path: &std::path::Path) -> std::io::Result<std::sync::Arc<str>> {
         let ahead = (held(&self.ahead.0).get(path)).and_then(|it| Some(it.as_ref()?.0.clone()));
-        ahead.map_or_else(|| std::fs::read_to_string(path).map(Into::into), Ok)
+        ahead.map_or_else(
+            || std::fs::read_to_string(path).map(|text| crate::codata::read_as(text).into()),
+            Ok,
+        )
     }
 
     /// What its plug-in answered when it was asked for the module `name`, if it has been asked.
@@ -963,7 +968,7 @@ impl ReaderAhead {
         if held(&self.ahead).contains_key(&path) {
             return None;
         }
-        let src = std::fs::read_to_string(&path).ok()?;
+        let src = crate::codata::read_as(std::fs::read_to_string(&path).ok()?);
         let (bytes, hash) = (src.len(), crate::artifact::sha256(src.as_bytes()));
         // (a header that cannot be read is left to whoever asks for it)
         let header = stack.and_then(|stack| Some(Header::scanned(&src, stack).ok()?.into()));

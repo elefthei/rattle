@@ -79,8 +79,18 @@ struct Block {
 
 /// Insert the virtual `⟨ ;; ⟩` tokens. The input is the lexer's output (ending in `Eof`); the
 /// output has the same trivia table and the same tokens with virtual ones interleaved.
+///
+/// The parser then refuses a `coinductive record` and copatterns: a file is read with them written out ([`crate::codata`]), and `antt expand` prints that text.
 pub fn layout(src: &str, raw: Tokens) -> Result<Tokens, SyntaxError> {
     lay_out(src, raw, true)
+}
+
+/// [`layout`] of a text that is read with its sugar, a `coinductive record` and copatterns, as it is written: for the formatter, and for
+/// `antt expand` ([`crate::codata`]).
+pub fn layout_raw(src: &str, raw: Tokens) -> Result<Tokens, SyntaxError> {
+    let mut toks = lay_out(src, raw, true)?;
+    toks.sugar = true;
+    Ok(toks)
 }
 
 /// [`layout`] for one term ([`crate::token::lex_stretch`]'s output): there is no file body, so no
@@ -374,9 +384,19 @@ impl Pass<'_> {
                 TokKind::VOpen | TokKind::VSep | TokKind::Rw(Rw::Pub)
             )
         };
+        // (`coinductive record`: the word stands where the declaration begins)
+        let before = match self.out.as_slice() {
+            [.., ahead, word]
+                if word.kind == TokKind::Name && word.span.text(self.src) == "coinductive" =>
+            {
+                Some(ahead)
+            }
+            [.., last] => Some(last),
+            [] => None,
+        };
         if t.kind == TokKind::Rw(Rw::Record)
             && self.blocks.last().is_some_and(|b| !b.of_do)
-            && self.out.last().is_some_and(begins_a_declaration)
+            && before.is_some_and(begins_a_declaration)
         {
             self.declared = Some(i + 1);
         }

@@ -36,6 +36,10 @@
       "match": "(?<![^\\s\"(),;@{}»⦃⦄])pattern(?=\\s+(?:unfoldable\\s+)?abbrev\\s)"
     },
     {
+      "name": "keyword.control.antt",
+      "match": "(?<![^\\s\"(),;@{}»⦃⦄])coinductive(?=\\s+record\\s)"
+    },
+    {
       "captures": {
         "1": {
           "name": "keyword.control.antt"

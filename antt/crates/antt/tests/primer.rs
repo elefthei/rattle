@@ -702,10 +702,10 @@ fn each_slip_gets_the_error_the_primer_names() {
             "an implicit argument is given by name",
         ),
         (
-            "Copatterns: there are none",
+            "Copatterns: only for a `coinductive record`",
             false,
             "record P : Type 1 where\n  c : Type 0\n\np : P\np .c = ℕ\n",
-            "there are no copatterns",
+            "copatterns define a value of a coinductive record only",
         ),
         (
             "A match on `refl` at a path: there is none",

@@ -1,0 +1,12 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- A coinductive record and a definition by copatterns that another module imports (CodataClient.antt).
+from std.Nat use suc, ℕ
+
+pub coinductive record Stream (A : Type 0) : Type 0 where
+  pub head : A
+  pub tail : Stream A
+
+pub nats : ℕ → Stream ℕ
+nats n .head = n
+nats n .tail = nats (suc n)

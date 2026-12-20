@@ -261,3 +261,36 @@ from x = from
     (name)
     (sign)
     (name)))
+
+====================
+A coinductive record
+====================
+
+pub coinductive record S : Type 0 where
+  head : S
+
+coinductive : coinductive
+
+---
+
+(source_file
+  (record_declaration
+    (keyword)
+    (keyword)
+    (keyword)
+    (name)
+    (sign)
+    (keyword)
+    (numeral)
+    (keyword)
+    (block
+      (signature
+        (name)
+        (sign)
+        (term
+          (name)))))
+  (signature
+    (name)
+    (sign)
+    (term
+      (name))))

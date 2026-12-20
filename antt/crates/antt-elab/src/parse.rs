@@ -23,6 +23,7 @@ use crate::token::{
 use antt_terms::StackBudget;
 
 mod found;
+pub(crate) use found::quoted_text;
 pub(crate) mod use_tree;
 pub(crate) use found::{note_in_words, noting, quoted, token_of};
 
@@ -164,6 +165,20 @@ pub(crate) fn is_the_mark_pattern(src: &str, toks: &Tokens, at: usize) -> bool {
     kind(next) == TokKind::Rw(Rw::Abbreviation) && toks.written(src, TokIx(at as u32)) == "pattern"
 }
 
+/// `e` with the note of a slip of form: for a refusal that is made of a parsed text elsewhere ([`crate::codata`]).
+pub(crate) fn noting_a_slip_of_form(e: &mut SyntaxError, slip: Slip) {
+    found::noting(&mut e.message, Note::SlipOfForm { slip });
+}
+
+/// Whether the name at place `at` is the word `coinductive` of `coinductive record`.
+pub(crate) fn is_the_word_coinductive(src: &str, toks: &Tokens, at: usize) -> bool {
+    toks.toks
+        .get(at + 1)
+        .is_some_and(|it| it.kind == TokKind::Rw(Rw::Record))
+        && toks.toks[at].kind == TokKind::Name
+        && toks.written(src, TokIx(at as u32)) == "coinductive"
+}
+
 /// Whether the name at place `at` is the mark `instance`: it begins a declaration, and another mark or a signature follows; or it stands between `let` and a pattern. Nothing else reads so.
 pub(crate) fn is_the_mark_instance(src: &str, toks: &Tokens, at: usize) -> bool {
     let kind = |at: usize| toks.toks[at].kind;
@@ -245,6 +260,7 @@ pub(crate) fn is_the_word_instances(src: &str, toks: &Tokens, at: usize) -> bool
                 };
                 match kind(first) {
                     VOpen | Eof => return true,
+                    Name if is_the_word_coinductive(src, toks, first) => return true,
                     TokKind::Rw(Record) if kind(first + 1) != LBrace => return true,
                     TokKind::Rw(it) if ends(it) => return true,
                     _ if kind(k) == VOpen => return true,
@@ -578,16 +594,6 @@ impl<'a> Parser<'a> {
             found::noting(&mut e.message, Note::SlipOfForm { slip });
         }
         e
-    }
-
-    /// `e`, the refusal of the left side of a clause that begins at `start`, with the hint on copatterns if it stands at a projection.
-    #[cold]
-    #[inline(never)]
-    fn noting_a_copattern(&self, start: usize, e: SyntaxError) -> SyntaxError {
-        match (self.pos > start).then(|| self.kind(self.pos - 1)) {
-            Some(TokKind::ProjName | TokKind::ProjNum(_)) => self.noting_a_slip(Slip::Copattern, e),
-            _ => e,
-        }
     }
 
     /// The refusal of binders with no `→` after them, with the hint for what the last group may have been meant for.
@@ -1341,6 +1347,7 @@ impl<'a> Parser<'a> {
                 Decl::Mod { kw, name }
             }
             TokKind::Rw(word) if word.is_a_mark() => self.marked()?,
+            TokKind::Name if self.at_the_word_coinductive() => Decl::Record(self.record()?),
             TokKind::Name if self.at_the_mark_instance() => self.instance()?,
             TokKind::Name if self.at_the_mark_pattern() => Decl::Marked {
                 kw: self.bump(),
@@ -1566,6 +1573,11 @@ impl<'a> Parser<'a> {
             ) || self.kind(self.pos + 3) == TokKind::Rw(Rw::Eq))
     }
 
+    /// `coinductive record`: the word is no reserved one, and means this only in front of `record`.
+    fn at_the_word_coinductive(&self) -> bool {
+        is_the_word_coinductive(self.src, self.toks, self.pos)
+    }
+
     fn at_the_mark_instance(&self) -> bool {
         self.at(TokKind::Name) && is_the_mark_instance(self.src, self.toks, self.pos)
     }
@@ -1643,10 +1655,7 @@ impl<'a> Parser<'a> {
 
     fn def(&mut self) -> PResult<Decl> {
         let start = self.pos;
-        let lhs = self
-            .seq(Vec::new())
-            .map_err(|e| self.noting_a_copattern(start, e))
-            .map_err(|e| self.noting_a_reserved_word(start, e))?;
+        let lhs = (self.clause_lhs()).map_err(|e| self.noting_a_reserved_word(start, e))?;
         if !self.at_rw(Rw::Eq) {
             let mut neither = self.finds_in(start, start..self.pos, move |this| {
                 Finding::NeitherSignatureNorDefinition {
@@ -1753,6 +1762,12 @@ impl<'a> Parser<'a> {
     }
 
     fn record(&mut self) -> PResult<RecordDecl> {
+        let coinductive = self.at(TokKind::Name).then(|| self.bump());
+        if let Some(word) = coinductive
+            && !self.toks.sugar
+        {
+            return Err(self.finds(self.pos_of(word), |_| Finding::CodataNotWrittenOut));
+        }
         let DeclHead {
             kw,
             name,
@@ -1795,6 +1810,7 @@ impl<'a> Parser<'a> {
             items,
         };
         Ok(RecordDecl {
+            coinductive,
             kw,
             name,
             levels,
@@ -2125,6 +2141,11 @@ impl<'a> Parser<'a> {
             TokKind::Rw(Rw::Unfolding) if self.at_a_bundle() => (marks.len() > 1 || !has(Rw::Pub))
                 .then_some(MarksBefore::MarkOfABodyBeforeNoDefinition),
             TokKind::Rw(Rw::Unfolding) => Some(MarksBefore::AnUnfoldingLine),
+            TokKind::Name
+                if self.at_the_word_coinductive() && !(marks.len() == 1 && has(Rw::Pub)) =>
+            {
+                Some(MarksBefore::MarkOfABodyBeforeNoDefinition)
+            }
             // (a clause: the scope checker refuses the mark, at the word, and the clause still counts)
             TokKind::Name => None,
             _ => Some(MarksBefore::NoDeclaration),
@@ -3219,6 +3240,31 @@ impl<'a> Parser<'a> {
             return Err(self.expected(Wanted::AnExpression));
         }
         Ok(items)
+    }
+
+    /// The left side of a clause: [`Self::items`], where a projection may also stand apart, `f x .head`, a copattern ([`crate::codata`]).
+    fn clause_lhs(&mut self) -> PResult<ExprId> {
+        let mut items = Vec::new();
+        while self.item_start() {
+            let it = self.item(true)?;
+            let at = self.pos - 1;
+            let apart = at > 0 && self.toks.toks[at - 1].span.end != self.toks.toks[at].span.start;
+            if matches!(it, Item::Proj(_)) && apart && !items.is_empty() && !self.toks.sugar {
+                let e = self.finds(at, |_| Finding::CodataNotWrittenOut);
+                return Err(self.noting_a_slip(Slip::Copattern, e));
+            }
+            if matches!(it, Item::Proj(_)) && !(apart && !items.is_empty()) {
+                self.a_projection_may_follow(items.last())?;
+            }
+            items.push(it);
+            if self.tail_end == self.pos {
+                break;
+            }
+        }
+        if items.is_empty() {
+            return Err(self.expected(Wanted::AnExpression));
+        }
+        Ok(self.cst.push_expr(Expr::Seq(items)))
     }
 
     /// Refuses the projection just read unless it touches the item `before` it, and that is a term in parentheses, a use of a plug-in's syntax or a projection.

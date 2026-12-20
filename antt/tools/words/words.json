@@ -34,6 +34,8 @@
     ["instance : instance",[["sign",":"]]],
     ["f = let instance x = y in let instance = y in instance",[["sign","="],["keyword","let"],["keyword","instance"],["sign","="],["keyword","in"],["keyword","let"],["sign","="],["keyword","in"]]],
     ["pub from M {x = from} use from, a",[["keyword","pub"],["keyword","from"],["sign","="],["keyword","use"]]],
-    ["from x = from where open x use a",[["sign","="],["keyword","where"],["keyword","open"],["keyword","use"]]]
+    ["from x = from where open x use a",[["sign","="],["keyword","where"],["keyword","open"],["keyword","use"]]],
+    ["pub coinductive record S : Type 0 where",[["keyword","pub"],["keyword","coinductive"],["keyword","record"],["sign",":"],["keyword","Type"],["numeral","0"],["keyword","where"]]],
+    ["coinductive : coinductive",[["sign",":"]]]
   ]
 }

@@ -55,7 +55,7 @@ pub fn format_with(
     stack: antt_terms::StackBudget,
     plugins: &Plugins,
 ) -> Result<String, SyntaxError> {
-    let (toks, cst) = crate::parse_file_with(src, stack, plugins)?;
+    let (toks, cst) = crate::parse_file_raw_with(src, stack, plugins)?;
     format_cst_with(src, &toks, &cst, stack, plugins)
 }
 
@@ -68,7 +68,7 @@ pub fn format_among(
     brought: &[Operator],
     width: usize,
 ) -> Result<String, SyntaxError> {
-    let (toks, cst) = crate::parse_file_with(src, stack, plugins)?;
+    let (toks, cst) = crate::parse_file_raw_with(src, stack, plugins)?;
     laid_out_file(src, &toks, &cst, stack, plugins, brought, Some(width))
 }
 
@@ -81,9 +81,9 @@ pub fn with_the_new_imports(
     plugins: &Plugins,
     laid: Option<(&[Operator], usize)>,
 ) -> Result<Option<String>, SyntaxError> {
-    let (old, cst) = crate::parse_file_with(src, stack, plugins)?;
+    let (old, cst) = crate::parse_file_raw_with(src, stack, plugins)?;
     let new = uses::with_no_brackets(src, &old, &cst, own);
-    let read = crate::parse_file_with(&new.text, stack, plugins).ok();
+    let read = crate::parse_file_raw_with(&new.text, stack, plugins).ok();
     let holds = |it: &(Tokens, Cst)| {
         let brought = uses::brought_and_comments(&new.text, &it.0, &it.1);
         new.keeps_the_rest((src, &old), &it.0)
@@ -135,7 +135,7 @@ fn laid_out_file(
     }
     // (a refusal is told of the text as it was written)
     let sorted = uses::in_one_form(src, toks, cst).and_then(|it| {
-        let (toks, cst) = crate::parse_file_with(&it.text, stack, plugins).ok()?;
+        let (toks, cst) = crate::parse_file_raw_with(&it.text, stack, plugins).ok()?;
         laid_out_as_ordered((&it.text, &toks, &cst), stack, plugins, brought, width).ok()
     });
     sorted.map_or_else(
@@ -1051,7 +1051,11 @@ impl Annotator<'_> {
             | Item::Times(_)
             | Item::I(_)
             | Item::F(_) => {}
-            Item::Proj(t) => self.ann.toks[t.ix()].glued = true,
+            // (a copattern, `f x .head`, keeps its space: without it `x.head` is one name)
+            Item::Proj(t) => {
+                let before = self.toks.toks[t.ix() - 1].span.end;
+                self.ann.toks[t.ix()].glued = before == self.toks.toks[t.ix()].span.start;
+            }
             Item::HoleFilled { open, inner, close } => {
                 self.group(*open, *close, None, true);
                 if let Some(e) = inner {

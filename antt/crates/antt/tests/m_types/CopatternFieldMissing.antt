@@ -1,0 +1,11 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- Refused: each field of the record has a clause.
+from std.Nat use ℕ
+
+coinductive record Stream (A : Type 0) : Type 0 where
+  head : A
+  tail : Stream A
+
+only-head : ℕ → Stream ℕ
+only-head n .head = n

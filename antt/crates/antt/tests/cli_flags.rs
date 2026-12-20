@@ -264,7 +264,7 @@ fn a_word_that_is_no_command_is_named() {
             err.lines().collect::<Vec<_>>(),
             [
                 &*format!("antt: `{}` is not a command", args[0]),
-                "usage: antt COMMAND …, with COMMAND one of check, print, nf, type, fmt, lsp, info, tokens, report, interface (`antt help` has every command and flag)"
+                "usage: antt COMMAND …, with COMMAND one of check, print, nf, type, fmt, expand, lsp, info, tokens, report, interface (`antt help` has every command and flag)"
             ],
             "{args:?}"
         );

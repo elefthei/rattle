@@ -1,0 +1,25 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- Codata by copatterns: a coinductive record and definitions by copatterns. `antt expand` writes this file out as CodataByHand.antt.
+from std.Nat use suc, ℕ
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+coinductive record Stream (A : Type 0) : Type 0 where
+  head : A
+  tail : Stream A
+
+nats : ℕ → Stream ℕ
+nats n .head = n
+nats n .tail = nats (suc n)
+
+second : (n : ℕ) → Stream-head (Stream-tail (nats n)) ≡ suc n
+second n = ap (λ (s : Stream ℕ). Stream-head s) (nats-tail n) ∙ nats-head (suc n)
+
+infix 4 ◌≈◌
+coinductive record ◌≈◌ {A : Type 0} (s t : Stream A) : Type 0 where
+  head-≡ : Stream-head s ≡ Stream-head t
+  tail-≈ : Stream-tail s ≈ Stream-tail t
+
+≈-refl : {A : Type 0} (s : Stream A) → s ≈ s
+≈-refl s .head-≡ = refl
+≈-refl s .tail-≈ = ≈-refl (Stream-tail s)

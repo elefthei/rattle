@@ -1,0 +1,6 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- Refused: a field's type cannot use another field, so positions cannot depend on a plain field.
+coinductive record Game : Type 1 where
+  moves : Type 0
+  play : moves → Game

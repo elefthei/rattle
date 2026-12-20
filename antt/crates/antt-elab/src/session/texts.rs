@@ -680,14 +680,20 @@ impl<'r> HeldTexts<'r> {
         HeldTexts { inner, texts }
     }
 
-    /// The module `name` is `text`, which lies at `path` if it is a file's. A second text for a name takes the first one's place.
+    /// The module `name` is `text`, which lies at `path` if it is a file's; written out, if it has codata. A second text for a name takes
+    /// the first one's place.
     pub fn hold(
         &mut self,
         name: impl Into<String>,
         text: impl Into<std::sync::Arc<str>>,
         path: Option<std::path::PathBuf>,
     ) {
-        self.texts.insert(name.into(), (text.into(), path));
+        let text: std::sync::Arc<str> = text.into();
+        let text = match crate::written_out(&text) {
+            Ok(Some(out)) => out.into(),
+            _ => text,
+        };
+        self.texts.insert(name.into(), (text, path));
     }
 }
 
@@ -1584,6 +1590,10 @@ pub(super) fn parse_module(
         .map_err(ElabError::from)
         .and_then(|t| match parse::parse(src, &t, guests.stack) {
             Ok(c) => Ok((t, c)),
-            Err(e) => Err(ElabError::from(e)),
+            Err(e) => Err(ElabError::from(crate::codata::said_why(
+                e,
+                src,
+                guests.stack,
+            ))),
         })
 }

@@ -84,7 +84,7 @@ What you may look for, coming from Lean, Agda or Rocq, and what AnTT has:
 - `(e : T)`: there is no type ascription, so write `let x : T = e in t` (§4.2).
 - `f {e}`: an implicit argument is given by name, `f {x = e}` (§4.3).
 - `fst`, `snd`, `proj₁`, `.1` for the first field: a tuple's fields are `.0 .1 .2`, and `×` is flat (§4.4).
-- Copatterns: there are none, and a record is built by `record { f = a; g = b }` (§4.4).
+- Copatterns: only for a `coinductive record`, and an ordinary record is built by `record { f = a; g = b }` (§4.4).
 - `{ r with f := a }`, `S { f: a, ..r }`: write `record r { f = a }`, and for a field further in `record r { p.f = a }` (§4.4).
 - A match on `refl` at a path: there is none, and `refl` in a pattern binds a variable, so use `subst`, `rw` or `path_j` (§5).
 - `opaque`, `irreducible`, `abstract`, `Qed`: every definition is shut until you say `unfolding f` (§4.11).
@@ -96,7 +96,7 @@ What you may look for, coming from Lean, Agda or Rocq, and what AnTT has:
 - `#check`, `Check`: run `antt type` or `antt info` (§3).
 - `#eval`, `#reduce`, `Compute`, `whnf`, normalize, evaluate: state the term as a declaration and run `antt nf FILE NAME` (§3); it leaves proofs as written, unless you add `--proofs`.
 - `termination_by`, `decreasing_by`, `TERMINATING`: recursion is structural, and for any other use fuel or `WellFounded.fix` (§4.5).
-- `codata`, `coinductive`, streams: there is no coinduction; take an M-type from `std.M` or `std.M.Indexed` (W-types: `std.W`).
+- `codata`, `coinductive`, streams: write a `coinductive record` and define its values by copatterns (§4.4); `std.M` has the M-types beneath (W-types: `std.W`).
 - `maxHeartbeats`, `--max-steps`, a timeout: `--step-limit N` (§6.2).
 - `exact?`, `Search`, search by name or by statement: there is none, so use ripgrep (§3); `search L` tries only the hypotheses and `L` (§4.10).
 

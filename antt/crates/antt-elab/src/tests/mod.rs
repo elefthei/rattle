@@ -39,6 +39,7 @@ mod checked_file;
 mod clauses_checked;
 pub(crate) mod clauses_depth;
 mod closing;
+mod codata;
 mod computed_goals;
 mod content_hash;
 mod core_normal_forms;

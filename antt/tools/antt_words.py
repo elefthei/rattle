@@ -126,6 +126,8 @@ def rules():
         ("keyword", BEGINS + one_of(TABLE["keywords"]) + ENDS),
         ("keyword", BEGINS + "package(?=\\.)"),
         ("keyword", BEGINS + PATTERN),
+        # (a word only in front of 'record')
+        ("keyword", BEGINS + "coinductive(?=\\s+record\\s)"),
         ("keyword", f"^\\s*(instance)(?=\\s+(?:{marks}\\s|{signature}))"),
         ("keyword", f"(?<=let )instance(?=\\s)(?!\\s*[:=]{ENDS})"),
         # (a guess: under a signature of that name it begins a clause)

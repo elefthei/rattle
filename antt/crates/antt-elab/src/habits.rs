@@ -414,7 +414,7 @@ pub(crate) const SLIPS: &[(Slip, &str)] = &[
     ),
     (
         Slip::Copattern,
-        "there are no copatterns and no dot patterns: a record's value is written whole, `p = record { f = a; g = b }`, and an argument that the types force is `_`",
+        "copatterns define a value of a coinductive record only, and there are no dot patterns: an ordinary record's value is written whole, `p = record { f = a; g = b }`, and an argument that the types force is `_`",
     ),
     (
         Slip::ColonSetTight,

@@ -1,0 +1,9 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- A client of codata in another module (CodataShared.antt): it uses the observations and laws that the module is read with.
+from scratch.CodataShared use Stream, Stream-head, Stream-tail, nats, nats-head, nats-tail
+from std.Nat use suc, ℕ
+from std.Path use ap, ◌∙◌, ◌≡◌
+
+second : (n : ℕ) → Stream-head (Stream-tail (nats n)) ≡ suc n
+second n = ap (λ (s : Stream ℕ). Stream-head s) (nats-tail n) ∙ nats-head (suc n)

@@ -10,7 +10,7 @@
 #include <string.h>
 
 // The order is that of 'externals' in grammar.js.
-enum Token { BLOCK_OPEN, SEPARATOR, BLOCK_CLOSE, INSTANCE, PATTERN, FROM, BLOCK_COMMENT, ERROR_SENTINEL };
+enum Token { BLOCK_OPEN, SEPARATOR, BLOCK_CLOSE, INSTANCE, PATTERN, COINDUCTIVE, FROM, BLOCK_COMMENT, ERROR_SENTINEL };
 
 enum { MAX_BLOCKS = 64, WORD_SIZE = 16 };
 
@@ -134,6 +134,15 @@ static bool scan_mark(TSLexer *lexer) {
            is(second, "unfoldable") || is(second, "pattern");
 }
 
+// 'coinductive' before 'record'.
+static bool scan_coinductive(TSLexer *lexer) {
+    char first[WORD_SIZE], second[WORD_SIZE];
+    eat_word(lexer, first, true);
+    eat_word(lexer, second, false);
+    lexer->result_symbol = COINDUCTIVE;
+    return is(first, "coinductive") && is(second, "record");
+}
+
 // 'from' where a 'use' follows, on its line or the indented lines below, outside brackets and before any ':', '=',
 // 'where', 'mutual' or 'open'.
 static bool scan_from(Scanner *scanner, TSLexer *lexer) {
@@ -164,6 +173,7 @@ bool tree_sitter_antt_external_scanner_scan(void *payload, TSLexer *lexer, const
     // Where a mark may stand, a declaration is beginning, so the layout has been read.
     if (!in_recovery && !valid[INSTANCE]) return scan_layout(scanner, lexer, valid);
     while (is_blank(lexer->lookahead)) lexer->advance(lexer, true);
+    if (!in_recovery && valid[COINDUCTIVE] && lexer->lookahead == 'c') return scan_coinductive(lexer);
     if (!in_recovery && valid[INSTANCE] && (lexer->lookahead == 'i' || lexer->lookahead == 'p')) {
         return scan_mark(lexer);
     }

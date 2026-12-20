@@ -1,0 +1,35 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- Map `λ x. 2 * x` over a stream of naturals: every element of the result is even, as a coinductive proposition.
+from std.Nat use ℕ, ◌*◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+coinductive record Stream (A : Type 0) : Type 0 where
+  head : A
+  tail : Stream A
+
+map : {A B : Type 0} → (A → B) → Stream A → Stream B
+map f s .head = f (Stream-head s)
+map f s .tail = map f (Stream-tail s)
+
+abbrev double : ℕ → ℕ
+double x = 2 * x
+
+abbrev Even : ℕ → Type 0
+Even n = (k : ℕ) × (n ≡ 2 * k)
+
+coinductive record All {A : Type 0} (P : A → Type 0) (s : Stream A) : Type 0 where
+  here : P (Stream-head s)
+  later : All P (Stream-tail s)
+
+-- (stated for any `t` equal to the map: the tail of a map is the map of the tail by a path only, and a call must have its type by computation)
+all-even-from : (s t : Stream ℕ) → t ≡ map double s → All Even t
+all-even-from s t e .here =
+    subst Even (sym (ap (λ (u : Stream ℕ). Stream-head u) e ∙ map-head double s))
+      (Stream-head s, refl)
+all-even-from s t e .later =
+    all-even-from (Stream-tail s) (Stream-tail t)
+      (ap (λ (u : Stream ℕ). Stream-tail u) e ∙ map-tail double s)
+
+all-even : (s : Stream ℕ) → All Even (map (λ x. 2 * x) s)
+all-even s = all-even-from s (map double s) refl

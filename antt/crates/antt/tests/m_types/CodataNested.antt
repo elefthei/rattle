@@ -1,0 +1,8 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- Refused: a corecursive field must have the record last and nowhere else, so not under `List`.
+from std.List use List
+
+coinductive record Stream (A : Type 0) : Type 0 where
+  head : A
+  tail : List (Stream A)

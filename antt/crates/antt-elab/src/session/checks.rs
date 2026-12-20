@@ -2234,7 +2234,7 @@ fn check_faulted(
         Ok(c) => c,
         Err(e) => {
             return stopped_at(
-                e.into(),
+                crate::codata::said_why(e, src, opts.limits.stack).into(),
                 opts.record_info.then_some(toks),
                 None,
                 comment_spans,

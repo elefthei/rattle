@@ -421,6 +421,9 @@ pub struct Tokens {
     pub(crate) lines: std::sync::OnceLock<(usize, std::sync::Arc<crate::span::LineMap>)>,
     /// [`Tokens::declared`], in the order of the tokens; the parser sets it
     pub(crate) in_blocks: std::sync::OnceLock<std::sync::Arc<[crate::cst::InABlock]>>,
+    /// The text is read as it is written, a `coinductive record` and copatterns too ([`crate::layout::layout_raw`]): for the formatter and
+    /// for `antt expand` ([`crate::codata`]). A file is read with them written out.
+    pub(crate) sugar: bool,
 }
 
 /// The token of a name that stands in no text ([`Tokens::generated`]). Its [`Token::span`] is its

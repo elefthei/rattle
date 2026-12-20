@@ -20,7 +20,7 @@ This page holds for the copy that it stands in. To build it: `cargo build --rele
 | | | see |
 |---|---|---|
 | Theory | Π (`λ`), n-ary records with η, η at an empty type, prenex levels (`Type ℓ`), paths and extension types over `𝕀` and `𝔽` (`∀ ∧ ∨`), `coe`, `hcom`, `com` (at data `fcoe`, `tcoe`; in the universe `cap`), univalence that computes, `Id` with exact `J` | `docs/kernel/theory.md` |
-| Data | `data`: indexed, `mutual` and higher inductive, so quotients and truncations; `record`, with update, `as` and `open` | primer §4.4, §4.5 |
+| Data | `data`: indexed, `mutual` and higher inductive, so quotients and truncations; `record`, with update, `as` and `open`; codata as a `coinductive record`, defined by copatterns (`f x .head = …`), which a file is read with written out over the M-types of `std.M.Indexed` (`antt expand` prints that text); coinduction in `std.Coinduction` | primer §4.4, §4.5 |
 | Matches | dependent, deep and overlapping clauses, record patterns with `..`, list literals (`[ a, b ]`), `pattern abbrev`, `elim`, structural recursion, `where`, `let … in`, `do` | primer §4.1, §4.5, §4.6 |
 | Inference | Miller patterns, by design no guess outside a tactic's call; lower bounds on levels, `{ℓ (h ≥ ℓ + 1)}`; type classes as instance arguments `⦃x : A⦄`, `instance` and named sets of them (`instances`); holes that print their goals | primer §2, §4.2, §4.3 |
 | Unfolding | abstract by default: `unfolding` (also of a named list), `unfold … in`, `abbrev`, `unfoldable` | primer §4.11 |
@@ -36,7 +36,7 @@ This page holds for the copy that it stands in. To build it: `cargo build --rele
 
 **Absent by design:** `Prop` and irrelevance (but any two elements of a data type with no index and no constructor in its block, such as `⊥`, are equal by definition, and so are two proofs of `¬ A`), K and UIP, cumulativity, connections and reversal, coercions, tactic scripts, macros and reflection, `with`, copatterns, `deriving` (`hlevel` does its work).
 **Absent:** inductive-inductive and inductive-recursive types; tactics written in AnTT; support for native extensions of a host's own (the interface is there, on trust).
-**Absent, with a way round:** nested types (a mutual copy, or a fixed point from the library), coinduction (M-types, `std.M`), general recursion (well-founded, or fuel), `ring` and `linarith` as tactics (they are solvers written in AnTT, in `lib/solver`), an import from Lean (port by hand, or use the separate translator of proof terms that comes with the Mathlib and GRH demo).
+**Absent, with a way round:** nested types (a mutual copy, or a fixed point from the library), general recursion (well-founded, or fuel), `ring` and `linarith` as tactics (they are solvers written in AnTT, in `lib/solver`), an import from Lean (port by hand, or use the separate translator of proof terms that comes with the Mathlib and GRH demo).
 Univalence does not make AnTT accept what is false of sets: numbers, lists and their like are provably sets.
 
 ## What a verdict rests on

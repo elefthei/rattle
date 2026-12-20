@@ -1,0 +1,147 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- Codata by copatterns: a coinductive record and definitions by copatterns. `antt expand` writes this file out as CodataByHand.antt.
+from std.Nat use suc, ℕ
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+-- ⟪expand 3⟫
+record Stream-Shape (A : Type 0) : Type 0 where
+  head : A
+
+data Stream-Pos (A : Type 0) : Type 0 where
+  Stream-at-tail : Stream-Pos A
+
+abbrev Stream-ix : (A : Type 0) → ((A : Type 0) × Unit {0})
+Stream-ix A = (A, tt)
+
+abbrev Stream-S : ((A : Type 0) × Unit {0}) → Type 0
+Stream-S i⁺ = Stream-Shape i⁺.0
+
+abbrev Stream-P : (i⁺ : ((A : Type 0) × Unit {0})) → Stream-S i⁺ → Type 0
+Stream-P i⁺ s⁺ = Stream-Pos i⁺.0
+
+abbrev Stream-next : (i⁺ : ((A : Type 0) × Unit {0})) (s⁺ : Stream-S i⁺) → Stream-P i⁺ s⁺ → ((A : Type 0) × Unit {0})
+Stream-next i⁺ s⁺ Stream-at-tail = let A = i⁺.0 in Stream-ix A
+
+record Stream (A : Type 0) : Type 0 where
+  raw : std.M.Indexed.M Stream-S Stream-P Stream-next (A, tt)
+
+abbrev Stream-wrap : (i⁺ : ((A : Type 0) × Unit {0})) → std.M.Indexed.M Stream-S Stream-P Stream-next i⁺ → Stream i⁺.0
+Stream-wrap i⁺ m⁺ = record { raw = m⁺ }
+
+abbrev Stream-shape : {A : Type 0} → Stream A → Stream-Shape A
+Stream-shape {A} r⁺ = (std.M.Indexed.out Stream-S Stream-P Stream-next (A, tt) r⁺.raw).0
+
+abbrev Stream-head : {A : Type 0} → Stream A → A
+Stream-head {A} r⁺ = (Stream-shape r⁺).head
+
+abbrev Stream-tail : {A : Type 0} → Stream A → Stream A
+Stream-tail {A} r⁺ = Stream-wrap (Stream-next (A, tt) (Stream-shape r⁺) Stream-at-tail) ((std.M.Indexed.out Stream-S Stream-P Stream-next (A, tt) r⁺.raw).1 Stream-at-tail)
+
+abbrev Stream-build {κ⁺} : {Y⁺ : Type κ⁺} (at⁺ : Y⁺ → ((A : Type 0) × Unit {0})) (y⁺ : Y⁺) → let A = (at⁺ y⁺).0 in (head⁺ : std.Codata.Plain (A)) → (tail⁺ : std.Codata.Leaf at⁺ (Stream-ix A) (Stream A)) → std.Codata.Step Stream-S Stream-P Stream-next at⁺ y⁺
+Stream-build at⁺ y⁺ head⁺ tail⁺ = let A = (at⁺ y⁺).0 in (record { head = std.Codata.given head⁺ }, elim [ Stream-at-tail ↦ std.Codata.arm Stream-S Stream-P Stream-next at⁺ (λ (w⁺ : Stream A). w⁺.raw) tail⁺ ])
+
+abbrev Stream-cofix {κ⁺} : {Y⁺ : Type κ⁺} (at⁺ : Y⁺ → ((A : Type 0) × Unit {0})) → ((y⁺ : Y⁺) → std.Codata.Step Stream-S Stream-P Stream-next at⁺ y⁺) → (y⁺ : Y⁺) → Stream (at⁺ y⁺).0
+Stream-cofix at⁺ c⁺ y⁺ = Stream-wrap (at⁺ y⁺) (std.Codata.cofix Stream-S Stream-P Stream-next at⁺ c⁺ y⁺)
+
+Stream-head-law {κ⁺} : {Y⁺ : Type κ⁺} (at⁺ : Y⁺ → ((A : Type 0) × Unit {0})) (c⁺ : (y⁺ : Y⁺) → std.Codata.Step Stream-S Stream-P Stream-next at⁺ y⁺) (y⁺ : Y⁺) → std.Path.◌≡◌ (Stream-head (Stream-cofix at⁺ c⁺ y⁺)) (c⁺ y⁺).0.head
+Stream-head-law at⁺ c⁺ y⁺ = std.Path.ap (λ (t⁺ : std.Codata.Node Stream-S Stream-P Stream-next (at⁺ y⁺)). t⁺.0.head) (std.Codata.out-cofix Stream-S Stream-P Stream-next at⁺ c⁺ y⁺)
+
+Stream-tail-law {κ⁺} : {Y⁺ : Type κ⁺} (at⁺ : Y⁺ → ((A : Type 0) × Unit {0})) (c⁺ : (y⁺ : Y⁺) → std.Codata.Step Stream-S Stream-P Stream-next at⁺ y⁺) (y⁺ : Y⁺) → let A = (at⁺ y⁺).0 in std.Path.◌≡◌ (Stream-tail (Stream-cofix at⁺ c⁺ y⁺)) (Stream-wrap (Stream-ix A) (std.Codata.resume Stream-S Stream-P Stream-next at⁺ c⁺ (Stream-ix A) ((c⁺ y⁺).1 Stream-at-tail)))
+Stream-tail-law at⁺ c⁺ y⁺ = let A = (at⁺ y⁺).0 in std.Path.ap (λ (t⁺ : std.Codata.Node Stream-S Stream-P Stream-next (at⁺ y⁺)). Stream-wrap (Stream-ix A) (t⁺.1 Stream-at-tail)) (std.Codata.out-cofix Stream-S Stream-P Stream-next at⁺ c⁺ y⁺)
+
+Stream-coind {κ⁺} : (Q⁺ : (A : Type 0) → Stream A → Stream A → Type κ⁺) → std.Codata.Coind Stream-S Stream-P Stream-next (λ i⁺. Stream i⁺.0) (λ i⁺ w⁺. w⁺.raw) Stream-wrap (λ i⁺ w⁺. std.Path.refl) (λ i⁺ a⁺ b⁺. Q⁺ i⁺.0 a⁺ b⁺)
+Stream-coind Q⁺ = std.Codata.coind_wrapped Stream-S Stream-P Stream-next (λ i⁺. Stream i⁺.0) (λ i⁺ w⁺. w⁺.raw) Stream-wrap (λ i⁺ w⁺. std.Path.refl) (λ i⁺ a⁺ b⁺. Q⁺ i⁺.0 a⁺ b⁺)
+-- ⟪end⟫
+
+-- ⟪expand 3⟫
+abbrev nats-step : (y⁺ : ((a⁺1 : ℕ) × Unit {0})) → std.Codata.Step Stream-S Stream-P Stream-next (λ (y⁺ : ((a⁺1 : ℕ) × Unit {0})). let a⁺1 = y⁺.0 in Stream-ix ℕ) y⁺
+nats-step y⁺ = Stream-build (λ (y⁺ : ((a⁺1 : ℕ) × Unit {0})). let a⁺1 = y⁺.0 in Stream-ix ℕ) y⁺ (let n = y⁺.0 in std.Codata.value (n)) (let n = y⁺.0 in std.Codata.again (λ (y⁺ : ((a⁺1 : ℕ) × Unit {0})). let a⁺1 = y⁺.0 in Stream-ix ℕ) (((suc n)), tt))
+
+nats : ℕ → Stream ℕ
+nats a⁺1 = Stream-cofix (λ (y⁺ : ((a⁺1 : ℕ) × Unit {0})). let a⁺1 = y⁺.0 in Stream-ix ℕ) nats-step (a⁺1, tt)
+
+nats-unfold : (a⁺1 : ℕ) → std.Codata.Unfolds Stream-S Stream-P Stream-next (λ (y⁺ : ((a⁺1 : ℕ) × Unit {0})). let a⁺1 = y⁺.0 in Stream-ix ℕ) nats-step (a⁺1, tt)
+nats-unfold a⁺1 = std.Codata.out-cofix Stream-S Stream-P Stream-next (λ (y⁺ : ((a⁺1 : ℕ) × Unit {0})). let a⁺1 = y⁺.0 in Stream-ix ℕ) nats-step (a⁺1, tt)
+
+nats-head : (a⁺1 : ℕ) → let n = a⁺1 in std.Path.◌≡◌ (Stream-head (nats a⁺1)) (n)
+unfolding nats
+nats-head a⁺1 = Stream-head-law (λ (y⁺ : ((a⁺1 : ℕ) × Unit {0})). let a⁺1 = y⁺.0 in Stream-ix ℕ) nats-step (a⁺1, tt)
+
+nats-tail : (a⁺1 : ℕ) → let n = a⁺1 in std.Path.◌≡◌ (Stream-tail (nats a⁺1)) (nats (suc n))
+unfolding nats
+nats-tail a⁺1 = let n = a⁺1 in std.Path.◌∙◌ (Stream-tail-law (λ (y⁺ : ((a⁺1 : ℕ) × Unit {0})). let a⁺1 = y⁺.0 in Stream-ix ℕ) nats-step (a⁺1, tt)) (std.Path.ap (Stream-wrap _) (std.Codata.resume-call Stream-S Stream-P Stream-next (λ (y⁺ : ((a⁺1 : ℕ) × Unit {0})). let a⁺1 = y⁺.0 in Stream-ix ℕ) nats-step (((suc n)), tt)))
+-- ⟪end⟫
+
+second : (n : ℕ) → Stream-head (Stream-tail (nats n)) ≡ suc n
+second n = ap (λ (s : Stream ℕ). Stream-head s) (nats-tail n) ∙ nats-head (suc n)
+
+infix 4 ◌≈◌
+-- ⟪expand 3⟫
+record ≈-Shape (A : Type 0) (s : Stream A) (t : Stream A) : Type 0 where
+  head-≡ : Stream-head s ≡ Stream-head t
+
+data ≈-Pos (A : Type 0) (s : Stream A) (t : Stream A) : Type 0 where
+  ≈-at-tail-≈ : ≈-Pos A s t
+
+abbrev ≈-ix : {A : Type 0} (s t : Stream A) → ((A : Type 0) × (s : Stream A) × (t : Stream A) × Unit {0})
+≈-ix {A} s t = (A, s, t, tt)
+
+abbrev ≈-S : ((A : Type 0) × (s : Stream A) × (t : Stream A) × Unit {0}) → Type 0
+≈-S i⁺ = ≈-Shape i⁺.0 i⁺.1 i⁺.2
+
+abbrev ≈-P : (i⁺ : ((A : Type 0) × (s : Stream A) × (t : Stream A) × Unit {0})) → ≈-S i⁺ → Type 0
+≈-P i⁺ s⁺ = ≈-Pos i⁺.0 i⁺.1 i⁺.2
+
+abbrev ≈-next : (i⁺ : ((A : Type 0) × (s : Stream A) × (t : Stream A) × Unit {0})) (s⁺ : ≈-S i⁺) → ≈-P i⁺ s⁺ → ((A : Type 0) × (s : Stream A) × (t : Stream A) × Unit {0})
+≈-next i⁺ s⁺ ≈-at-tail-≈ = let A = i⁺.0 in let s = i⁺.1 in let t = i⁺.2 in ≈-ix (Stream-tail s) (Stream-tail t)
+
+record ◌≈◌ {A : Type 0} (s t : Stream A) : Type 0 where
+  raw : std.M.Indexed.M ≈-S ≈-P ≈-next (A, s, t, tt)
+
+abbrev ≈-wrap : (i⁺ : ((A : Type 0) × (s : Stream A) × (t : Stream A) × Unit {0})) → std.M.Indexed.M ≈-S ≈-P ≈-next i⁺ → ◌≈◌ {A = i⁺.0} i⁺.1 i⁺.2
+≈-wrap i⁺ m⁺ = record { raw = m⁺ }
+
+abbrev ≈-shape : {A : Type 0} {s : Stream A} {t : Stream A} → ◌≈◌ {A = A} s t → ≈-Shape A s t
+≈-shape {A} {s} {t} r⁺ = (std.M.Indexed.out ≈-S ≈-P ≈-next (A, s, t, tt) r⁺.raw).0
+
+abbrev ≈-head-≡ : {A : Type 0} {s : Stream A} {t : Stream A} → ◌≈◌ {A = A} s t → Stream-head s ≡ Stream-head t
+≈-head-≡ {A} {s} {t} r⁺ = (≈-shape r⁺).head-≡
+
+abbrev ≈-tail-≈ : {A : Type 0} {s : Stream A} {t : Stream A} → ◌≈◌ {A = A} s t → Stream-tail s ≈ Stream-tail t
+≈-tail-≈ {A} {s} {t} r⁺ = ≈-wrap (≈-next (A, s, t, tt) (≈-shape r⁺) ≈-at-tail-≈) ((std.M.Indexed.out ≈-S ≈-P ≈-next (A, s, t, tt) r⁺.raw).1 ≈-at-tail-≈)
+
+abbrev ≈-build {κ⁺} : {Y⁺ : Type κ⁺} (at⁺ : Y⁺ → ((A : Type 0) × (s : Stream A) × (t : Stream A) × Unit {0})) (y⁺ : Y⁺) → let A = (at⁺ y⁺).0 in let s = (at⁺ y⁺).1 in let t = (at⁺ y⁺).2 in (head-≡⁺ : std.Codata.Plain (Stream-head s ≡ Stream-head t)) → (tail-≈⁺ : std.Codata.Leaf at⁺ (≈-ix (Stream-tail s) (Stream-tail t)) (Stream-tail s ≈ Stream-tail t)) → std.Codata.Step ≈-S ≈-P ≈-next at⁺ y⁺
+≈-build at⁺ y⁺ head-≡⁺ tail-≈⁺ = let A = (at⁺ y⁺).0 in let s = (at⁺ y⁺).1 in let t = (at⁺ y⁺).2 in (record { head-≡ = std.Codata.given head-≡⁺ }, elim [ ≈-at-tail-≈ ↦ std.Codata.arm ≈-S ≈-P ≈-next at⁺ (λ (w⁺ : Stream-tail s ≈ Stream-tail t). w⁺.raw) tail-≈⁺ ])
+
+abbrev ≈-cofix {κ⁺} : {Y⁺ : Type κ⁺} (at⁺ : Y⁺ → ((A : Type 0) × (s : Stream A) × (t : Stream A) × Unit {0})) → ((y⁺ : Y⁺) → std.Codata.Step ≈-S ≈-P ≈-next at⁺ y⁺) → (y⁺ : Y⁺) → ◌≈◌ {A = (at⁺ y⁺).0} (at⁺ y⁺).1 (at⁺ y⁺).2
+≈-cofix at⁺ c⁺ y⁺ = ≈-wrap (at⁺ y⁺) (std.Codata.cofix ≈-S ≈-P ≈-next at⁺ c⁺ y⁺)
+
+≈-head-≡-law {κ⁺} : {Y⁺ : Type κ⁺} (at⁺ : Y⁺ → ((A : Type 0) × (s : Stream A) × (t : Stream A) × Unit {0})) (c⁺ : (y⁺ : Y⁺) → std.Codata.Step ≈-S ≈-P ≈-next at⁺ y⁺) (y⁺ : Y⁺) → std.Path.◌≡◌ (≈-head-≡ (≈-cofix at⁺ c⁺ y⁺)) (c⁺ y⁺).0.head-≡
+≈-head-≡-law at⁺ c⁺ y⁺ = std.Path.ap (λ (t⁺ : std.Codata.Node ≈-S ≈-P ≈-next (at⁺ y⁺)). t⁺.0.head-≡) (std.Codata.out-cofix ≈-S ≈-P ≈-next at⁺ c⁺ y⁺)
+
+≈-tail-≈-law {κ⁺} : {Y⁺ : Type κ⁺} (at⁺ : Y⁺ → ((A : Type 0) × (s : Stream A) × (t : Stream A) × Unit {0})) (c⁺ : (y⁺ : Y⁺) → std.Codata.Step ≈-S ≈-P ≈-next at⁺ y⁺) (y⁺ : Y⁺) → let A = (at⁺ y⁺).0 in let s = (at⁺ y⁺).1 in let t = (at⁺ y⁺).2 in std.Path.◌≡◌ (≈-tail-≈ (≈-cofix at⁺ c⁺ y⁺)) (≈-wrap (≈-ix (Stream-tail s) (Stream-tail t)) (std.Codata.resume ≈-S ≈-P ≈-next at⁺ c⁺ (≈-ix (Stream-tail s) (Stream-tail t)) ((c⁺ y⁺).1 ≈-at-tail-≈)))
+≈-tail-≈-law at⁺ c⁺ y⁺ = let A = (at⁺ y⁺).0 in let s = (at⁺ y⁺).1 in let t = (at⁺ y⁺).2 in std.Path.ap (λ (t⁺ : std.Codata.Node ≈-S ≈-P ≈-next (at⁺ y⁺)). ≈-wrap (≈-ix (Stream-tail s) (Stream-tail t)) (t⁺.1 ≈-at-tail-≈)) (std.Codata.out-cofix ≈-S ≈-P ≈-next at⁺ c⁺ y⁺)
+
+≈-coind {κ⁺} : (Q⁺ : (A : Type 0) (s : Stream A) (t : Stream A) → ◌≈◌ {A = A} s t → ◌≈◌ {A = A} s t → Type κ⁺) → std.Codata.Coind ≈-S ≈-P ≈-next (λ i⁺. ◌≈◌ {A = i⁺.0} i⁺.1 i⁺.2) (λ i⁺ w⁺. w⁺.raw) ≈-wrap (λ i⁺ w⁺. std.Path.refl) (λ i⁺ a⁺ b⁺. Q⁺ i⁺.0 i⁺.1 i⁺.2 a⁺ b⁺)
+≈-coind Q⁺ = std.Codata.coind_wrapped ≈-S ≈-P ≈-next (λ i⁺. ◌≈◌ {A = i⁺.0} i⁺.1 i⁺.2) (λ i⁺ w⁺. w⁺.raw) ≈-wrap (λ i⁺ w⁺. std.Path.refl) (λ i⁺ a⁺ b⁺. Q⁺ i⁺.0 i⁺.1 i⁺.2 a⁺ b⁺)
+-- ⟪end⟫
+
+-- ⟪expand 3⟫
+abbrev ≈-refl-step : (y⁺ : ((A : Type 0) × (s : Stream A) × Unit {0})) → std.Codata.Step ≈-S ≈-P ≈-next (λ (y⁺ : ((A : Type 0) × (s : Stream A) × Unit {0})). let A = y⁺.0 in let s = y⁺.1 in ≈-ix (s) (s)) y⁺
+≈-refl-step y⁺ = ≈-build (λ (y⁺ : ((A : Type 0) × (s : Stream A) × Unit {0})). let A = y⁺.0 in let s = y⁺.1 in ≈-ix (s) (s)) y⁺ (let s = y⁺.1 in std.Codata.value (refl)) (let s = y⁺.1 in std.Codata.again (λ (y⁺ : ((A : Type 0) × (s : Stream A) × Unit {0})). let A = y⁺.0 in let s = y⁺.1 in ≈-ix (s) (s)) (_, ((Stream-tail s)), tt))
+
+≈-refl : {A : Type 0} (s : Stream A) → s ≈ s
+≈-refl {A} s = ≈-cofix (λ (y⁺ : ((A : Type 0) × (s : Stream A) × Unit {0})). let A = y⁺.0 in let s = y⁺.1 in ≈-ix (s) (s)) ≈-refl-step (A, s, tt)
+
+≈-refl-unfold : {A : Type 0} (s : Stream A) → std.Codata.Unfolds ≈-S ≈-P ≈-next (λ (y⁺ : ((A : Type 0) × (s : Stream A) × Unit {0})). let A = y⁺.0 in let s = y⁺.1 in ≈-ix (s) (s)) ≈-refl-step (A, s, tt)
+≈-refl-unfold {A} s = std.Codata.out-cofix ≈-S ≈-P ≈-next (λ (y⁺ : ((A : Type 0) × (s : Stream A) × Unit {0})). let A = y⁺.0 in let s = y⁺.1 in ≈-ix (s) (s)) ≈-refl-step (A, s, tt)
+
+≈-refl-head-≡ : {A : Type 0} (s : Stream A) → let s = s in std.Path.◌≡◌ (≈-head-≡ (≈-refl {A = A} s)) (refl)
+unfolding ≈-refl
+≈-refl-head-≡ {A} s = ≈-head-≡-law (λ (y⁺ : ((A : Type 0) × (s : Stream A) × Unit {0})). let A = y⁺.0 in let s = y⁺.1 in ≈-ix (s) (s)) ≈-refl-step (A, s, tt)
+
+≈-refl-tail-≈ : {A : Type 0} (s : Stream A) → let s = s in std.Path.◌≡◌ (≈-tail-≈ (≈-refl {A = A} s)) (≈-refl (Stream-tail s))
+unfolding ≈-refl
+≈-refl-tail-≈ {A} s = let s = s in std.Path.◌∙◌ (≈-tail-≈-law (λ (y⁺ : ((A : Type 0) × (s : Stream A) × Unit {0})). let A = y⁺.0 in let s = y⁺.1 in ≈-ix (s) (s)) ≈-refl-step (A, s, tt)) (std.Path.ap (≈-wrap _) (std.Codata.resume-call ≈-S ≈-P ≈-next (λ (y⁺ : ((A : Type 0) × (s : Stream A) × Unit {0})). let A = y⁺.0 in let s = y⁺.1 in ≈-ix (s) (s)) ≈-refl-step (_, ((Stream-tail s)), tt)))
+-- ⟪end⟫
