@@ -1,0 +1,7 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.codata.specs use flips-head, flips-tail
+
+pub ruleset default_tactic = (auto, flips-head, flips-tail)

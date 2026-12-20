@@ -1,0 +1,53 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! Codata at run time: a trait whose ghost model is a value of the coinductive record `specs.Stream`, and a state that implements it.
+
+pub trait Stream<T> {
+    ghost model: { Self → specs.Stream T };
+
+    fn head(&self) -> T
+        ensures { result ≡ specs.Stream-head (model self.now) };
+
+    fn tail(&self) -> Self
+        ensures { model result ≡ specs.Stream-tail (model self.now) };
+}
+
+#[derive(Clone, Copy)]
+struct Flips {
+    b: bool,
+}
+
+impl Stream<bool> for Flips {
+    ghost model = { λ it. specs.flips it.b };
+
+    #[total]
+    fn head(&self) -> bool {
+        self.b
+    }
+
+    #[total]
+    fn tail(&self) -> Self {
+        Flips { b: !self.b }
+    }
+}
+
+#[total]
+pub fn flips(b: bool) -> impl Stream<bool> + Copy
+    ensures { result-Stream.model result ≡ specs.flips b }
+{
+    Flips { b }
+}
+
+#[total]
+pub fn third(b: bool) -> bool
+    ensures { result ≡ b }
+{
+    let s = flips(b);
+    s.tail().tail().head()
+}
+
+#[total]
+fn main() {
+    let _ = third(true);
+}

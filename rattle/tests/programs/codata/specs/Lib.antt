@@ -1,0 +1,38 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- Streams as codata, and every element of `map (λ x. 2 * x) s` is even.
+from Prim.Native.Nat use ℕ, ◌*◌
+from std.Bool use Bool, not
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub coinductive record Stream (T : Type 0) : Type 0 where
+  pub head : T
+  pub tail : Stream T
+
+pub flips : Bool → Stream Bool
+flips b .head = b
+flips b .tail = flips (not b)
+
+pub map : {A B : Type 0} → (A → B) → Stream A → Stream B
+map f s .head = f (Stream-head s)
+map f s .tail = map f (Stream-tail s)
+
+abbrev pub double : ℕ → ℕ
+double x = 2 * x
+
+abbrev pub Even : ℕ → Type 0
+Even n = (k : ℕ) × (n ≡ 2 * k)
+
+pub coinductive record All {A : Type 0} (P : A → Type 0) (s : Stream A) : Type 0 where
+  pub here : P (Stream-head s)
+  pub later : All P (Stream-tail s)
+
+-- (stated for any `t` equal to the map: the tail of a map is the map of the tail by a path only, and a call must have its type by computation)
+pub all-even-from : (s t : Stream ℕ) → t ≡ map double s → All Even t
+all-even-from s t e .here =
+    subst Even (sym (ap (λ (u : Stream ℕ). Stream-head u) e ∙ map-head double s)) (Stream-head s, refl)
+all-even-from s t e .later =
+    all-even-from (Stream-tail s) (Stream-tail t) (ap (λ (u : Stream ℕ). Stream-tail u) e ∙ map-tail double s)
+
+pub all-even : (s : Stream ℕ) → All Even (map (λ x. 2 * x) s)
+all-even s = all-even-from s (map double s) refl
